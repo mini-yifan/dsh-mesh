@@ -21,9 +21,9 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }) })
 const saved = () => JSON.parse(readFileSync(file, 'utf8'))
-function rewrite(change: (state: ReturnType<typeof saved>) => void) {
+function rewrite(change: (state: ReturnType<typeof saved>) => void, options?: { maxTokens?: number }) {
   const state = saved(); change(state); writeFileSync(file, JSON.stringify(state))
-  store = new Store(file, account, password)
+  store = new Store(file, account, password, options)
 }
 
 it('recovers after the access bearer expires and is pruned without extending refresh lifetime', () => {
@@ -36,8 +36,10 @@ it('recovers after the access bearer expires and is pruned without extending ref
   const next = store.refresh(d.deviceId, rotated.refreshToken)
   expect(next.refreshTokenExpiresAt).toBe(original.refreshTokenExpiresAt)
   expect(store.authenticate(next.accessToken).descriptor.deviceId).toBe(d.deviceId)
+  expect(() => store.refresh(d.deviceId, original.refreshToken)).toThrow('AUTH_INVALID')
   now = original.refreshTokenExpiresAt
-  expect(() => store.refresh(d.deviceId, original.refreshToken)).toThrow('TOKEN_EXPIRED')
+  expect(() => store.refresh(d.deviceId, original.refreshToken)).toThrow('AUTH_INVALID')
+  expect(() => store.refresh(d.deviceId, rotated.refreshToken)).toThrow('TOKEN_EXPIRED')
   expect(() => store.refresh(d.deviceId, next.refreshToken)).toThrow('TOKEN_EXPIRED')
 })
 
@@ -87,10 +89,10 @@ it('does not consume a refresh token on failed persistence or exhausted storage'
   expect(store.refresh(d.deviceId, old.refreshToken)).toEqual(pair)
   rewrite(state => {
     const count = Object.keys(state.tokens).length
-    for (let i = count; i < 16383; i++) state.tokens[hash('filler-' + i)] = {
+    for (let i = count; i < 16; i++) state.tokens[hash('filler-' + i)] = {
       kind: 'access', deviceId: d.deviceId, expires: now + 60_000, used: false,
     }
-  })
+  }, { maxTokens: 16 })
   expect(() => store.refresh(d.deviceId, pair.refreshToken)).toThrow('RATE_LIMITED')
   expect(saved().tokens[hash(pair.refreshToken)].used).toBe(false)
   now += 60_001 // fillers expire, retry uses the unconsumed token
@@ -113,4 +115,67 @@ it('fails closed on damaged recovery metadata without revoking valid credentials
       expect(saved().tokens[hash(old.refreshToken)]).toBeDefined()
     },
   })))
+})
+
+it('does not leak consumed refresh tokens across repeated rotations', () => {
+  const d = descriptor()
+  const initial = store.register(d)
+  let current = initial
+  let penultimateRefreshToken = initial.refreshToken
+
+  for (let i = 0; i < 30; i++) {
+    now += 60 * 60_000
+    penultimateRefreshToken = current.refreshToken
+    current = store.refresh(d.deviceId, current.refreshToken)
+  }
+
+  const deviceTokens = Object.values(saved().tokens as Record<string, { deviceId: string; kind: string; used: boolean }>)
+    .filter(token => token.deviceId === d.deviceId)
+  expect(deviceTokens.filter(token => token.kind === 'refresh' && token.used)).toHaveLength(1)
+  expect(deviceTokens.length).toBeLessThanOrEqual(3)
+
+  expect(store.refresh(d.deviceId, penultimateRefreshToken)).toEqual(current)
+  expect(() => store.refresh(d.deviceId, initial.refreshToken)).toThrow('AUTH_INVALID')
+})
+
+it('compacts accumulated consumed and revoked tokens on startup while preserving recovery', () => {
+  const d = descriptor(), revokedDev = descriptor()
+  const old = store.register(d)
+  const pair = store.refresh(d.deviceId, old.refreshToken)
+  const revokedTokens = store.register(revokedDev)
+
+  rewrite(state => {
+    state.devices[revokedDev.deviceId].revoked = true
+    state.tokens[hash(revokedTokens.refreshToken)] = {
+      kind: 'refresh', deviceId: revokedDev.deviceId, expires: now + 30 * 86400_000, used: false,
+    }
+    state.tokens[hash(revokedTokens.accessToken)] = {
+      kind: 'access', deviceId: revokedDev.deviceId, expires: now + 60_000, used: false,
+    }
+    state.tokens[hash('legacy-used')] = {
+      kind: 'refresh', deviceId: d.deviceId, expires: now + 30 * 86400_000, used: true,
+    }
+    for (let i = 0; i < 50; i++) {
+      state.tokens[hash('ancestor-' + i)] = {
+        kind: 'refresh',
+        deviceId: d.deviceId,
+        expires: now + 30 * 86400_000,
+        used: true,
+        recovery: { nonce: secret(), accessExpires: now - (50 - i) * 60_000 },
+      }
+    }
+  })
+
+  const tokensAfter = saved().tokens as Record<string, { deviceId: string; kind: string; used: boolean }>
+  expect(tokensAfter[hash(pair.refreshToken)]).toBeDefined()
+  expect(tokensAfter[hash(old.refreshToken)]).toBeDefined()
+  expect(tokensAfter[hash('legacy-used')]).toBeUndefined()
+  expect(tokensAfter[hash('ancestor-0')]).toBeUndefined()
+  expect(tokensAfter[hash('ancestor-49')]).toBeUndefined()
+  expect(tokensAfter[hash(revokedTokens.refreshToken)]).toBeUndefined()
+  expect(tokensAfter[hash(revokedTokens.accessToken)]).toBeUndefined()
+  expect(Object.values(tokensAfter).filter(t => t.deviceId === d.deviceId && t.kind === 'refresh' && t.used)).toHaveLength(1)
+
+  expect(store.refresh(d.deviceId, old.refreshToken)).toEqual(pair)
+  expect(store.refresh(d.deviceId, pair.refreshToken).refreshToken).not.toBe(pair.refreshToken)
 })

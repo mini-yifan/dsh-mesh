@@ -92,6 +92,7 @@ export const MAX_DEVICES_PER_OWNER = 64
 export const MAX_NODES_PER_OWNER = 64
 export const MAX_TOTAL_DEVICES = 65_536
 export const MAX_TOTAL_NODES = 65_536
+export const MAX_TOTAL_TOKENS = MAX_TOTAL_DEVICES * 4
 
 // Domain-separated HMACs keyed by the presented bearer, NOT its stored digest.
 // The nonce alone cannot recover credentials from a copy of state.json.
@@ -138,7 +139,9 @@ export class Store {
   onInvalidate: (id: string) => void = () => {}
   /** Every record written from now on carries this owner scope. */
   private defaultOwner: string
-  constructor(private readonly file: string, readonly account: string, password: string) {
+  private readonly maxTokens: number
+  constructor(private readonly file: string, readonly account: string, password: string, options?: { maxTokens?: number }) {
+    this.maxTokens = options?.maxTokens ?? MAX_TOTAL_TOKENS
     const previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as unknown : undefined
     const parsed = previous === undefined ? undefined : stateSchema.safeParse(previous)
     const legacy = parsed?.success === false && previous !== undefined ? legacyStateSchema.safeParse(previous) : undefined
@@ -162,6 +165,7 @@ export class Store {
     // v2 records predate ownership; a single tenant owned everything, so claim
     // the whole file for that account instead of orphaning it.
     this.backfillOwners(this.defaultOwner)
+    this.pruneTokens()
     this.save()
   }
 
@@ -170,6 +174,35 @@ export class Store {
     for (const device of Object.values(this.state.devices)) device.owner ??= owner
     for (const node of Object.values(this.state.nodes)) node.owner ??= owner
     for (const code of Object.values(this.state.pairingCodes)) code.owner ??= owner
+  }
+
+  /**
+   * Drop expired tokens, tokens for missing/revoked devices, and any consumed
+   * refresh token older than the single most recent recovery predecessor per device.
+   */
+  private pruneTokens(now = Date.now()): void {
+    const latestUsedByDevice = new Map<string, { key: string; accessExpires: number }>()
+    for (const [key, value] of Object.entries(this.state.tokens)) {
+      const device = Object.hasOwn(this.state.devices, value.deviceId) ? this.state.devices[value.deviceId] : undefined
+      if (value.expires <= now || !device || device.revoked) {
+        delete this.state.tokens[key]
+        continue
+      }
+      if (value.kind !== 'refresh' || !value.used) continue
+      if (!value.recovery) {
+        delete this.state.tokens[key]
+        continue
+      }
+      const prev = latestUsedByDevice.get(value.deviceId)
+      if (!prev) {
+        latestUsedByDevice.set(value.deviceId, { key, accessExpires: value.recovery.accessExpires })
+      } else if (value.recovery.accessExpires >= prev.accessExpires) {
+        delete this.state.tokens[prev.key]
+        latestUsedByDevice.set(value.deviceId, { key, accessExpires: value.recovery.accessExpires })
+      } else {
+        delete this.state.tokens[key]
+      }
+    }
   }
 
   /** v1 had no node layer. Give every existing identity a node so the upgrade is lossless enough to re-pair. */
@@ -466,9 +499,22 @@ export class Store {
 
   private issue(deviceId: string, refreshTokenExpiresAt = Date.now() + 30 * 86400_000, previous?: { token: string; record: SavedToken }) {
     const tokens = { ...this.state.tokens }
-    for (const [key, value] of Object.entries(tokens)) if (value.expires <= Date.now()) delete tokens[key]
-    if (Object.keys(tokens).length + 2 > 16384) throw new ApiError('RATE_LIMITED', 429)
-    const accessTokenExpiresAt = Date.now() + 60 * 60_000
+    const now = Date.now()
+    const previousKey = previous ? hash(previous.token) : undefined
+    for (const [key, value] of Object.entries(tokens)) {
+      if (value.expires <= now) {
+        delete tokens[key]
+        continue
+      }
+      // Once a device rotates again (or re-registers), any older consumed
+      // refresh token can never recover credentials: refresh() rejects any
+      // chain whose successor is already used. Keep only the direct predecessor.
+      if (value.deviceId === deviceId && value.kind === 'refresh' && value.used && key !== previousKey) {
+        delete tokens[key]
+      }
+    }
+    if (Object.keys(tokens).length + 2 > this.maxTokens) throw new ApiError('RATE_LIMITED', 429)
+    const accessTokenExpiresAt = now + 60 * 60_000
     const nonce = secret()
     const { accessToken, refreshToken } = previous
       ? successor(previous.token, nonce, deviceId)
