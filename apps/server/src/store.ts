@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { accountDeviceDescriptorSchema, type AccountDeviceDescriptor } from '@dsh-remote/protocol'
 import { z } from 'zod'
@@ -250,8 +250,13 @@ export class Store {
   private save(): void {
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
     const tmp = `${this.file}.tmp`
-    writeFileSync(tmp, JSON.stringify(this.state), { mode: 0o600 })
-    renameSync(tmp, this.file)
+    try {
+      writeFileSync(tmp, JSON.stringify(this.state), { mode: 0o600 })
+      renameSync(tmp, this.file)
+    } catch (error) {
+      try { unlinkSync(tmp) } catch { /* ignore cleanup failure (e.g. ENOENT or EISDIR) */ }
+      throw error
+    }
   }
   get(id: string, scope?: string): SavedDevice {
     const d = Object.hasOwn(this.state.devices, id) ? this.state.devices[id] : undefined

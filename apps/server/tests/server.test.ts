@@ -1,6 +1,6 @@
 import { runScenarios, scenarioName } from '../../../scripts/test-scenarios.mjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID, createHmac } from 'node:crypto'
@@ -974,6 +974,41 @@ describe('structured logger and sensitive data redaction', () => {
     expect(parseMaxFramesPerSec('32')).toBe(512)
     expect(parseMaxFramesPerSec('100000')).toBe(512)
     expect(normalizeMaxFramesPerSec(Number.NaN)).toBe(512)
+  })
+
+  it('logs structured error details without query secrets when an HTTP request fails with 500', async () => {
+    const d = await device()
+    const errorLines: string[] = []
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      errorLines.push(args.map(String).join(' '))
+    })
+    const tmpBlockingPath = join(dir, 'state.json.tmp')
+    mkdirSync(tmpBlockingPath)
+    try {
+      const result = await request(
+        '/auth/refresh?secret=should_not_appear',
+        'POST',
+        { deviceId: d.deviceId, refreshToken: d.refreshToken },
+      )
+      expect(result.status).toBe(500)
+      expect(result.data.error.code).toBe('INTERNAL_ERROR')
+      expect(typeof result.data.error.requestId).toBe('string')
+      expect(errorSpy).toHaveBeenCalled()
+
+      const entry = JSON.parse(errorLines[0]!)
+      expect(entry.level).toBe('error')
+      expect(entry.scope).toBe('server')
+      expect(entry.event).toBe('http_internal_error')
+      expect(entry.meta.requestId).toBe(result.data.error.requestId)
+      expect(entry.meta.method).toBe('POST')
+      expect(entry.meta.path).toBe('/api/v1/auth/refresh')
+      expect(entry.meta.code).toBe('INTERNAL_ERROR')
+      expect(entry.meta.errorCode).toBe('EISDIR')
+      expect(errorLines[0]).not.toContain('should_not_appear')
+    } finally {
+      vi.restoreAllMocks()
+      rmSync(tmpBlockingPath, { recursive: true, force: true })
+    }
   })
 })
 

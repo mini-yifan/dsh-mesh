@@ -40,11 +40,15 @@ dshorb.top {
 
 	log {
 		output stdout
-		# Never log query strings: they can carry link ids.
+		# Never log query strings (they can carry link ids), and drop verbose
+		# headers/TLS metadata so high-frequency device polling does not bloat logs.
 		format filter {
 			wrap console
 			fields {
 				request>uri regexp [?].* ""
+				request>headers delete
+				resp_headers delete
+				request>tls delete
 			}
 		}
 	}
@@ -67,11 +71,15 @@ www.dshorb.top {
 
 	log {
 		output stdout
-		# Never log query strings: they can carry link ids.
+		# Never log query strings (they can carry link ids), and drop verbose
+		# headers/TLS metadata so high-frequency device polling does not bloat logs.
 		format filter {
 			wrap console
 			fields {
 				request>uri regexp [?].* ""
+				request>headers delete
+				resp_headers delete
+				request>tls delete
 			}
 		}
 	}

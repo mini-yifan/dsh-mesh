@@ -320,6 +320,7 @@ export function createRemoteServer(config: Config) {
   }
   function cookie(value: string, age: number): string { return `dsh_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === 'https:' ? '; Secure' : ''}` }
   const profile = () => ({ account: store.account, profile: { displayName: store.account }, isAdmin: false })
+  const logger = new Logger('server', config.logLevel ?? 'info')
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -336,11 +337,25 @@ export function createRemoteServer(config: Config) {
           : error instanceof z.ZodError
             ? new ApiError('INVALID_MESSAGE')
             : new ApiError('INTERNAL_ERROR', 500)
+      const requestId = randomUUID()
+      if (e.status >= 500) {
+        const rawPath = (req.url ?? '/').split('?')[0]
+        const errCode = error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string'
+          ? (error as { code: string }).code
+          : undefined
+        logger.error('http_internal_error', {
+          requestId,
+          method: req.method ?? 'UNKNOWN',
+          path: rawPath,
+          code: e.code,
+          ...(errCode ? { errorCode: errCode } : {}),
+          error,
+        })
+      }
       if (e.status === 429) res.setHeader('Retry-After', '60')
-      json(res, e.status, { error: { code: e.code, message: e.code, requestId: randomUUID(), retryable: e.status === 429 || e.status >= 500 } })
+      json(res, e.status, { error: { code: e.code, message: e.code, requestId, retryable: e.status === 429 || e.status >= 500 } })
     })
   })
-  const logger = new Logger('server', config.logLevel ?? 'info')
   // Normalize at this boundary as well: a programmatic caller may pass NaN,
   // Infinity or a negative value straight through the Config object.
   const timing = normalizeGatewayOptions({
