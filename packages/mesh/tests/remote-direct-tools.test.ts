@@ -11,12 +11,13 @@ interface Harness {
   calls: Array<{ method: string; params: any }>
 }
 
-function harness(approvalOutcome = 'allowed-once'): Harness {
+function harness(approvalOutcome = 'allowed-once', transportMode: string | undefined = 'LAN'): Harness {
   const tools = new Map<string, any>()
   const calls: Array<{ method: string; params: any }> = []
   const approval = { outcome: approvalOutcome, calls: [] as any[] }
   const mesh = {
     nodes: () => [selfNode, remoteNode],
+    transportModeFor: vi.fn(() => transportMode),
     recordOutboundAudit: vi.fn((entry: any) => ({ id: 'a', timestamp: 1, ...entry })),
     fsCall: vi.fn(async (_nodeId: string, method: string, params: any) => {
       calls.push({ method, params })
@@ -203,5 +204,87 @@ describe('remote-direct-tools (TD-2/TD-7)', () => {
     expect(mesh.fsCall).toHaveBeenCalledWith('node-phone', 'mesh.fs.readChunk', expect.anything(), expect.anything())
     expect(mesh.localFsCall).toHaveBeenCalledWith('mesh.fs.writeOpen', expect.anything())
     expect(mesh.localFsCall).toHaveBeenCalledWith('mesh.fs.writeCommit', expect.anything())
+  })
+
+  it('attributes an A←B pull audit to the remote source, not localhost (P1-2)', async () => {
+    const { tools, mesh } = harness()
+    const result = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/a.png',
+        to_device: 'local', to_path: '/Users/x/Desktop/a.png',
+        purpose: '把手机照片拉到本机',
+      }, exec,
+    )
+    expect(result.ok).toBe(true)
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      peerNodeId: 'node-phone',
+      peerDeviceName: '随身手机',
+    }))
+  })
+
+  it('applies the 50 MiB relay limit to an A←B pull over relay (P1-2)', async () => {
+    const { tools, mesh } = harness('allowed-once', 'Relay')
+    // The source stat reports a 60 MiB file; the pull writes locally, so only
+    // the initiator can enforce the relay ceiling.
+    mesh.fsCall.mockImplementation(async (_id: string, method: string, params: any) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 60 * 1024 * 1024, mtimeMs: 0, isImage: false }
+      return {}
+    })
+    const result = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/big.bin',
+        to_device: 'local', to_path: '/Users/x/Desktop/big.bin',
+        purpose: '拉取大文件',
+      }, exec,
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'FILE_TOO_LARGE' })
+    expect(mesh.localFsCall).not.toHaveBeenCalledWith('mesh.fs.writeOpen', expect.anything())
+  })
+
+  it('refuses to overwrite without overwrite:true before showing a card (P1-1)', async () => {
+    const { tools, mesh, approval } = harness()
+    mesh.fsCall.mockImplementation(async (_id: string, method: string) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 9, mtimeMs: 0, isImage: false }
+      return {}
+    })
+    const write = await tools.get('remote_fs_write').execute(
+      { device: '随身手机', path: '/sdcard/a.txt', content: 'hi', purpose: '写入' }, exec,
+    )
+    expect(write).toMatchObject({ ok: false, reason: 'ALREADY_EXISTS' })
+    expect(approval.calls).toHaveLength(0)
+
+    const copy = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: 'local', from_path: '/Users/x/Desktop/a.txt',
+        to_device: '随身手机', to_path: '/sdcard/a.txt', purpose: '拷贝',
+      }, exec,
+    )
+    expect(copy).toMatchObject({ ok: false, reason: 'ALREADY_EXISTS' })
+    expect(approval.calls).toHaveLength(0)
+  })
+
+  it('audits and translates a failing pre-flight stat instead of throwing (P0-3)', async () => {
+    const { tools, mesh } = harness()
+    mesh.fsCall.mockImplementation(async (_id: string, method: string) => {
+      if (method === 'mesh.fs.stat') {
+        throw Object.assign(new Error('denied'), { code: 'SENSITIVE_PATH_DENIED' })
+      }
+      return {}
+    })
+    const write = await tools.get('remote_fs_write').execute(
+      { device: '随身手机', path: '/sdcard/secret', content: 'hi', purpose: '写入' }, exec,
+    )
+    expect(write).toMatchObject({ ok: false, reason: 'SENSITIVE_PATH_DENIED' })
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      errorCode: 'SENSITIVE_PATH_DENIED', outcome: 'error',
+    }))
+
+    const copy = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/a', to_device: '书房 Mac',
+        to_path: '/Users/x/b', purpose: '拷贝',
+      }, exec,
+    )
+    expect(copy).toMatchObject({ ok: false, reason: 'SENSITIVE_PATH_DENIED' })
   })
 })

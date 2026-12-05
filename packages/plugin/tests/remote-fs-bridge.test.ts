@@ -95,6 +95,15 @@ describe('sensitive command guard (FR-3.3)', () => {
       'cat /etc/shadow', 'cat ~/.npmrc', 'cat /root/.dsh/auth.json',
       'cat /root/.dsh/dsh-mesh/state.json', 'cat ~/.dsh/dsh-mesh/device-profile.json',
       'cat C:\\Users\\A\\.dsh\\dsh-mesh\\state.json',
+      // P0-5: a trailing argument or pipeline must not slip past the pattern.
+      'cat ~/.dsh/auth.json | head',
+      'head -n 50 /path/to/state.json',
+      'cat ~/.dsh/auth-tokens/today.json',
+      'cat /proc/self/environ',
+      'cat /proc/1234/environ',
+      'grep -i token /proc/self/environ | head',
+      'cat ~/.ssh/id_rsa; ls',
+      'cat ~/.ssh/id_rsa && ls',
     ]) {
       expect(() => assertNotSensitiveCommand(command)).toThrow(/protected credential/i)
     }
@@ -103,6 +112,18 @@ describe('sensitive command guard (FR-3.3)', () => {
   it('allows ordinary read-only commands', () => {
     for (const command of ['git status', 'ls -la', 'cat README.md', 'ps aux | grep node', 'cat /tmp/state.json.bak']) {
       expect(() => assertNotSensitiveCommand(command)).not.toThrow()
+    }
+  })
+
+  it('does not read /proc/self/environ through the filesystem bridge either', async () => {
+    const root = fresh()
+    const fs = bridge(root)
+    try {
+      await expect(fs.call('mesh.fs.readText', {
+        path: '/proc/self/environ', audit,
+      })).rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+    } finally {
+      fs.closeAll()
     }
   })
 })
@@ -226,6 +247,107 @@ describe('RemoteFsBridge (TD-4)', () => {
       expect(result.storageStatus).toBe('permission_denied')
       expect(result.storageHint).toContain('访问所有文件')
       expect(result.roots.length).toBeGreaterThan(0)
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('reads a line window past the old 512 KiB cut without breaking UTF-8 (P1-4)', async () => {
+    const root = fresh()
+    const file = join(root, 'big.log')
+    // 1 000 lines of ~1 KiB: the last line sits well past 512 KiB.
+    const lines = Array.from({ length: 1000 }, (_, i) => `line-${i}-${'x'.repeat(1000)}`)
+    writeFileSync(file, `${lines.join('\n')}\n`)
+    const fs = bridge(root)
+    try {
+      const late = await fs.call('mesh.fs.readText', {
+        path: file, startLine: 999, lineCount: 2, audit,
+      }) as { text: string; startLine: number; endLine: number; totalLines: number; truncated: boolean }
+      expect(late.totalLines).toBe(1000)
+      expect(late.text.startsWith('line-998-')).toBe(true)
+      expect(late.text).toContain('line-999-')
+      // A multi-byte character straddling a block boundary stays intact.
+      const cjk = join(root, 'cjk.log')
+      writeFileSync(cjk, `${'中'.repeat(40_000)}\n第二行\n第三行\n`)
+      const window = await fs.call('mesh.fs.readText', {
+        path: cjk, startLine: 2, lineCount: 2, audit,
+      }) as { text: string }
+      expect(window.text).toBe('第二行\n第三行')
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('refuses to delete a filesystem or home root (P1-4)', async () => {
+    const root = fresh()
+    const fs = bridge(root)
+    try {
+      await expect(fs.call('mesh.fs.delete', {
+        path: '/', recursive: true, audit,
+      })).rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+      const home = process.env.HOME ?? ''
+      if (home !== '') {
+        await expect(fs.call('mesh.fs.delete', {
+          path: home, recursive: true, audit,
+        })).rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+      }
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('does not write audit rows for chunk plumbing (P0-1)', async () => {
+    const root = fresh()
+    const rows: Array<{ action: string }> = []
+    const fs = new RemoteFsBridge({
+      stateDir: join(root, 'state'),
+      platform: process.platform,
+      audit: entry => rows.push({ action: entry.action }),
+    })
+    try {
+      const payload = Buffer.alloc(300 * 1024, 0x61)
+      const opened = await fs.call('mesh.fs.writeOpen', {
+        path: join(root, 'big.bin'), totalBytes: payload.length, overwrite: false, audit,
+      }) as { uploadId: string }
+      for (let offset = 0; offset < payload.length; offset += 128 * 1024) {
+        await fs.call('mesh.fs.writeChunk', {
+          uploadId: opened.uploadId, offset,
+          dataBase64: payload.subarray(offset, offset + 128 * 1024).toString('base64'),
+        })
+      }
+      await fs.call('mesh.fs.writeCommit', { uploadId: opened.uploadId })
+      // Three chunks + a staging open produced exactly one row: the commit.
+      expect(rows.map(row => row.action)).toEqual(['writeCommit'])
+      const text = await fs.call('mesh.fs.readText', { path: join(root, 'big.bin'), audit }).catch(() => undefined)
+      expect(text).toBeDefined()
+      const afterRead = rows.map(row => row.action)
+      expect(afterRead).toContain('readText')
+      expect(afterRead).not.toContain('stat')
+      expect(afterRead).not.toContain('writeChunk')
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('skips protected descendants during a content search (P0-4)', async () => {
+    const root = fresh()
+    const allowed = join(root, 'projects')
+    const denied = join(root, 'Library', 'Keychains')
+    mkdirSync(allowed, { recursive: true })
+    mkdirSync(denied, { recursive: true })
+    writeFileSync(join(allowed, 'note.txt'), 'needle here\n')
+    writeFileSync(join(denied, 'login.keychain'), 'needle here too\n')
+    const fs = new RemoteFsBridge({
+      stateDir: join(root, 'state'),
+      platform: process.platform,
+      // The search root is outside the denied tree; only the walk can see it.
+      extraDenied: [join(root, 'Library', 'Keychains')],
+    })
+    try {
+      const result = await fs.call('mesh.fs.search', {
+        root, query: 'needle', audit,
+      }) as { matches: Array<{ path: string }> }
+      expect(result.matches.map(m => basename(m.path))).toEqual(['note.txt'])
     } finally {
       fs.closeAll()
     }

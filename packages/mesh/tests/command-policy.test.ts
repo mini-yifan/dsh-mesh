@@ -17,6 +17,8 @@ describe('remote command read-only policy (TD-3)', () => {
     'git diff HEAD',
     'git branch -a',
     'git rev-parse HEAD',
+    'git log --all --oneline',
+    'git ls-files',
     'node -v',
     'python3 --version',
     'Get-ChildItem C:\\Users',
@@ -53,6 +55,11 @@ describe('remote command read-only policy (TD-3)', () => {
     'python -c "print(1)"',
     'ps aux | rm x',
     '',
+    // P0-5: flags that write through a "read-only" subcommand.
+    'git diff --output=/tmp/x HEAD',
+    'git log --output=out.txt',
+    'git -c core.pager=sh diff',
+    'git log --ext-diff',
   ]
 
   it.each(readonly)('allows read-only command without approval: %s', command => {

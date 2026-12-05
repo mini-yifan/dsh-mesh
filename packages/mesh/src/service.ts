@@ -552,6 +552,17 @@ export class MeshService {
   private localFs?: RemoteFsBridge
   private localExec?: RemoteExecBridge
 
+  /**
+   * Transport path of the connection to `nodeId`, or `undefined` when there is
+   * no live direct connection (offline, relay-less, local). Callers use it to
+   * pick the byte limit for a transfer: only a verified direct path may exceed
+   * the relay ceiling.
+   */
+  transportModeFor(nodeId: string): 'LAN' | 'P2P' | 'TURN' | 'Relay' | 'Disconnected' | undefined {
+    const stats = this.peers?.peer(nodeId)?.remote?.client.getStats()
+    return stats?.mode ?? undefined
+  }
+
   async localFsCall<T = unknown>(method: FsMethod, params: unknown): Promise<T> {
     this.localFs ??= new RemoteFsBridge({
       stateDir: this.config.stateDir,

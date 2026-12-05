@@ -43,11 +43,21 @@ const READONLY_SUBCOMMANDS: Record<string, Set<string>> = {
 
 /**
  * Flags that turn `git branch` into a mutation (`-a`/`--all` are intentionally
- * absent: `git branch -a` and `git log --all` are read-only listings).
+ * absent: `git branch -a` and `git log --all` are read-only listings), plus
+ * flags that write through an otherwise read-only subcommand.
  */
 const GIT_MUTATING_FLAGS = new Set([
   '-d', '-D', '-m', '-M', '--delete', '--move', '--force', '-f',
 ])
+
+/**
+ * `git diff --output=<file>`, `git log --output=…`, `--ext-diff`, and the
+ * `-c`/`--config-env` override all write files or load external commands.
+ * These are prefix-matched because their value is glued with `=`.
+ */
+const GIT_MUTATING_FLAG_PREFIXES = [
+  '--output', '--ext-diff', '--exec', '--config-env',
+]
 
 /** Tokens whose presence anywhere in a git command means it is not read-only. */
 const GIT_MUTATING_SUBCOMMANDS = new Set([
@@ -55,6 +65,12 @@ const GIT_MUTATING_SUBCOMMANDS = new Set([
   'add', 'rm', 'mv', 'clean', 'stash', 'cherry-pick', 'revert',
   'init', 'clone', 'fetch', 'restore', 'switch', 'apply', 'am',
 ])
+
+/**
+ * A read-only stage may not load a path from the environment either:
+ * `--output`/`--ext-diff` aside, `-c core.pager=curl…` runs a program.
+ */
+const GIT_INLINE_CONFIG = /^-c$/
 
 /** Characters/structures that always force an approval (TD-3 §1). */
 interface Guardrail {
@@ -118,7 +134,9 @@ function classifyStage(stage: string): { ok: boolean; reason: string } {
       if (GIT_MUTATING_SUBCOMMANDS.has(sub)) {
         return { ok: false, reason: `git ${sub} 属于变更操作` }
       }
-      if (args.some(a => GIT_MUTATING_FLAGS.has(a))) {
+      if (args.some(a => GIT_MUTATING_FLAGS.has(a))
+        || args.some(a => GIT_MUTATING_FLAG_PREFIXES.some(prefix => a.startsWith(prefix)))
+        || args.some(a => GIT_INLINE_CONFIG.test(a))) {
         return { ok: false, reason: `git ${sub} 含变更参数` }
       }
     }

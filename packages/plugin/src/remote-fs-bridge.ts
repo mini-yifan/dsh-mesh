@@ -8,11 +8,12 @@
  * disk. Writes are staged in a hidden temp file and atomically renamed.
  */
 import { createHash, randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import {
-  closeSync, existsSync, lstatSync, mkdirSync, openSync,
+  accessSync, closeSync, existsSync, lstatSync, mkdirSync, openSync,
   readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeSync,
 } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
 import { RpcError } from './safe-error.js'
 import {
@@ -42,6 +43,8 @@ export interface RemoteFsBridgeOptions {
   platform: string
   /** Extra semantic roots (e.g. the DSH workspace path). */
   workspacePaths?: readonly string[]
+  /** Additional denied paths on top of the built-in credential blacklist. */
+  extraDenied?: readonly string[]
   transportMode?: () => string | undefined
   audit?: InboundFsAuditSink
 }
@@ -56,6 +59,13 @@ interface Upload {
   existed: boolean
   handle: number
   createdAt: number
+  /**
+   * Purpose carried by `writeOpen` — the chunk and commit calls have no audit
+   * field of their own, so the staged upload is what remembers why the user
+   * asked for it. Without this the inbound log would never see a write.
+   */
+  purpose: string
+  startedAt: number
 }
 
 const UPLOAD_TTL_MS = 10 * 60 * 1000
@@ -67,7 +77,7 @@ export class RemoteFsBridge {
   private readonly expiryTimer: ReturnType<typeof setInterval>
 
   constructor(private readonly options: RemoteFsBridgeOptions) {
-    this.guard = new RemoteFsGuard({ stateDir: options.stateDir, extraDenied: [] })
+    this.guard = new RemoteFsGuard({ stateDir: options.stateDir, extraDenied: options.extraDenied ?? [] })
     this.expiryTimer = setInterval(() => this.expire(), 60_000)
     this.expiryTimer.unref?.()
   }
@@ -81,7 +91,16 @@ export class RemoteFsBridge {
     this.uploads.clear()
   }
 
-  /** Dispatch one `mesh.fs.*` method. `params` is already allowlisted by the router. */
+  /**
+   * Dispatch one `mesh.fs.*` method. `params` is already allowlisted by the router.
+   *
+   * Audit policy (TD-7): one row per user-visible operation, never one per
+   * chunk. A 50 MiB transfer is ~400 `readChunk`/`writeChunk` calls plus a
+   * pre-flight `stat`; recording each of them would push every earlier row out
+   * of the 500-row window and leave the log useless. Chunk calls and internal
+   * `stat` probes are therefore silent, and the transfer's terminal call
+   * (`writeCommit`) records the total byte count.
+   */
   async call(method: FsMethod, rawParams: unknown): Promise<unknown> {
     const startedAt = performance.now()
     const schema = fsMethodSchemas[method]
@@ -94,15 +113,30 @@ export class RemoteFsBridge {
     }
     const purpose = (params.audit as { purpose?: string } | undefined)?.purpose ?? ''
     const action = method.replace('mesh.fs.', '')
+    const audit = purpose === '' ? 'never' : auditMode(method)
+    // `writeChunk`/`writeCommit` carry no `audit` field; the staged upload from
+    // `writeOpen` is the only holder of the purpose, so capture it before the
+    // dispatch deletes the entry.
+    const staged = method === 'mesh.fs.writeCommit'
+      ? this.uploads.get(String(params.uploadId))
+      : undefined
     try {
       const result = await this.dispatch(method, params)
-      this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, result)
+      if (audit !== 'never' && audit !== 'failure-only') {
+        this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, result)
+      } else if (staged !== undefined && staged.purpose !== '') {
+        this.record(staged.purpose, action, this.summaryOf(method, params), 'ok', undefined, staged.startedAt, result)
+      }
       return result
     } catch (error) {
       const code = error instanceof RpcError ? error.code : 'IO_ERROR'
       const outcome = code === 'ANDROID_STORAGE_PERMISSION_DENIED'
         || code === 'ANDROID_STORAGE_RESTART_REQUIRED' ? 'permission_denied' : 'error'
-      this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt)
+      if (audit !== 'never') {
+        this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt)
+      } else if (staged !== undefined && staged.purpose !== '') {
+        this.record(staged.purpose, action, this.summaryOf(method, params), outcome, code, staged.startedAt)
+      }
       throw error
     }
   }
@@ -112,7 +146,7 @@ export class RemoteFsBridge {
     outcome: InboundFsAudit['outcome'], errorCode: string | undefined,
     startedAt: number, result?: unknown,
   ): void {
-    if (this.options.audit === undefined || purpose === '') return
+    if (this.options.audit === undefined) return
     const bytes = typeof result === 'object' && result !== null && 'bytes' in result
       ? Number((result as { bytes?: number }).bytes ?? 0)
       : undefined
@@ -301,10 +335,16 @@ export class RemoteFsBridge {
         try { st = lstatSync(child) } catch { continue }
         visited += 1
         if (st.isDirectory()) {
-          if (!name.startsWith('.')) walk(child, depth + 1)
+          if (name.startsWith('.')) continue
+          // A search root may sit above a protected directory (e.g. ~/Library
+          // or %APPDATA%), so every descendant is re-checked, not just the
+          // entry root. Otherwise `search(~/Library)` would read Keychains.
+          if (!this.guard.allows(child)) continue
+          walk(child, depth + 1)
           continue
         }
         if (!st.isFile()) continue
+        if (!this.guard.allows(child)) continue
         const nameMatch = pattern === undefined || pattern.test(name)
         if (nameMatch && params.query === undefined) {
           matches.push({ path: child, type: 'file', size: st.size, mtimeMs: st.mtimeMs })
@@ -342,26 +382,16 @@ export class RemoteFsBridge {
     const path = this.assertPath(params.path)
     const st = statSync(path)
     if (!st.isFile()) throw new RpcError('IO_ERROR', 'The target is not a file.')
-    const maxBytes = params.maxBytes ?? 512 * 1024
-    const handle = openSync(path, 'r')
-    let buffer: Buffer
-    try {
-      buffer = Buffer.alloc(Math.min(st.size, maxBytes))
-      readSync(handle, buffer, 0, buffer.length, 0)
-    } finally {
-      closeSync(handle)
-    }
-    const lines = buffer.toString('utf8').split('\n')
     const startLine = Math.max(1, params.startLine ?? 1)
     const lineCount = Math.min(params.lineCount ?? 200, 5000)
-    const slice = lines.slice(startLine - 1, startLine - 1 + lineCount)
+    const window = scanLines(path, startLine, lineCount)
     return {
       path,
-      text: slice.join('\n'),
+      text: window.text,
       startLine,
-      endLine: startLine - 1 + slice.length,
-      totalLines: lines.length,
-      truncated: st.size > maxBytes || startLine - 1 + lineCount < lines.length,
+      endLine: startLine - 1 + window.returned,
+      totalLines: window.totalLines,
+      truncated: window.totalLines > startLine - 1 + window.returned,
       mtimeMs: st.mtimeMs,
       size: st.size,
     }
@@ -404,6 +434,7 @@ export class RemoteFsBridge {
 
   private writeOpen(params: {
     path: string; totalBytes: number; overwrite: boolean; createParents?: boolean
+    audit?: { purpose?: string }
   }): { uploadId: string; resolvedPath: string; existed: boolean } {
     const path = this.assertPath(params.path)
     if (params.totalBytes > this.maxBytes()) {
@@ -422,6 +453,8 @@ export class RemoteFsBridge {
       id: randomUUID(), path, tempPath, totalBytes: params.totalBytes,
       received: 0, overwrite: params.overwrite, existed, handle,
       createdAt: Date.now(),
+      purpose: (params.audit as { purpose?: string } | undefined)?.purpose ?? '',
+      startedAt: Date.now(),
     }
     this.uploads.set(upload.id, upload)
     return { uploadId: upload.id, resolvedPath: path, existed }
@@ -499,6 +532,12 @@ export class RemoteFsBridge {
 
   private remove(params: { path: string; recursive?: boolean }): { path: string; deleted: true } {
     const path = this.assertPath(params.path)
+    if (!isDeletableRoot(path)) {
+      // A recursive delete of `/`, a drive root, the home directory or the
+      // shared-storage root would destroy the device; no confirmation card can
+      // make that safe, so it is refused outright.
+      throw new RpcError('SENSITIVE_PATH_DENIED', 'Refusing to delete a filesystem or home root.')
+    }
     if (!existsSync(path)) throw new RpcError('NOT_FOUND', 'The target path does not exist.')
     rmSync(path, { recursive: params.recursive ?? false, force: false })
     return { path, deleted: true }
@@ -516,13 +555,102 @@ export class RemoteFsBridge {
   }
 }
 
+/**
+ * How a method lands in the audit log (TD-7).
+ *
+ * - `always`: one row per user-visible operation.
+ * - `failure-only`: the row only appears when the step is rejected (a failed
+ *   pre-flight `stat` or `writeOpen` is evidence worth keeping; a successful
+ *   probe is not, because the following call logs the real operation).
+ * - `never`: per-chunk plumbing that would otherwise flood the 500-row window.
+ *   `writeCommit` is `never` for its params (it has no `audit` field) but is
+ *   still logged from the staged upload's purpose.
+ */
+type AuditMode = 'always' | 'failure-only' | 'never'
+
+function auditMode(method: FsMethod): AuditMode {
+  switch (method) {
+    case 'mesh.fs.readChunk':
+    case 'mesh.fs.writeChunk':
+    case 'mesh.fs.writeAbort':
+      return 'never'
+    case 'mesh.fs.stat':
+    case 'mesh.fs.writeOpen':
+    case 'mesh.fs.writeCommit':
+      return 'failure-only'
+    default:
+      return 'always'
+  }
+}
+
+/**
+ * Read a window of lines out of a file of any size.
+ *
+ * The previous implementation read the first 512 KiB and split that, so a
+ * `startLine` past the cut returned nothing and a truncated UTF-8 sequence at
+ * the boundary produced a replacement char. This scans in bounded blocks,
+ * only decoding complete lines, and counts the remaining lines so the caller
+ * can still report `totalLines` without loading the file.
+ */
+function scanLines(
+  path: string, startLine: number, lineCount: number,
+): { text: string; returned: number; totalLines: number } {
+  const BLOCK = 64 * 1024
+  const handle = openSync(path, 'r')
+  const buffer = Buffer.alloc(BLOCK)
+  const wanted: string[] = []
+  let totalLines = 0
+  let currentLine = 1
+  let carry: Buffer = Buffer.alloc(0)
+  try {
+    for (;;) {
+      const read = readSync(handle, buffer, 0, BLOCK, null)
+      if (read === 0) break
+      let chunk = read === BLOCK ? buffer : buffer.subarray(0, read)
+      if (carry.length > 0) chunk = Buffer.concat([carry, chunk])
+      // Keep any trailing partial line (and a splittable multi-byte char) for
+      // the next block so decoded text is never cut mid-character.
+      const lastNewline = chunk.lastIndexOf(0x0a)
+      if (lastNewline === -1) {
+        carry = Buffer.from(chunk)
+        continue
+      }
+      carry = Buffer.from(chunk.subarray(lastNewline + 1))
+      const lines = chunk.subarray(0, lastNewline).toString('utf8').split('\n')
+      for (const line of lines) {
+        if (currentLine >= startLine && wanted.length < lineCount) wanted.push(line)
+        totalLines += 1
+        currentLine += 1
+      }
+    }
+    if (carry.length > 0) {
+      if (currentLine >= startLine && wanted.length < lineCount) wanted.push(carry.toString('utf8'))
+      totalLines += 1
+    }
+  } finally {
+    closeSync(handle)
+  }
+  return { text: wanted.join('\n'), returned: wanted.length, totalLines }
+}
+
+/** Filesystem roots, drive roots, the home directory and /sdcard itself. */
+function isDeletableRoot(path: string): boolean {
+  const resolved = resolve(path)
+  const parsed = parse(resolved)
+  if (resolved === parsed.root) return false
+  const home = process.env.HOME ?? process.env.USERPROFILE
+  if (home !== undefined && resolve(home) === resolved) return false
+  // Android: /sdcard and /storage are the shared-storage mounts themselves.
+  if (/^\/sdcard$/i.test(resolved) || /^\/storage$/i.test(resolved)) return false
+  return true
+}
+
 function isWritable(path: string): boolean {
   try {
-    // A probe file in the directory is the only portable cross-platform check.
-    const probe = join(path, `.dsh-write-probe-${process.pid}`)
-    const handle = openSync(probe, 'wx', 0o600)
-    closeSync(handle)
-    rmSync(probe, { force: true })
+    // access(W_OK) is advisory but never touches the directory: creating a
+    // probe file would fire filesystem watchers and, on macOS, can trigger the
+    // TCC prompt for Desktop/Documents/Downloads just by listing roots.
+    accessSync(path, constants.W_OK)
     return true
   } catch {
     return false

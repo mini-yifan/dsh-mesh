@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { basename } from 'node:path'
 import {
-  DIRECT_FILE_MAX_BYTES, FS_CHUNK_BYTES, IMAGE_READ_MAX_BYTES,
+  DIRECT_FILE_MAX_BYTES, FS_CHUNK_BYTES, IMAGE_READ_MAX_BYTES, RELAY_FILE_MAX_BYTES,
   DATA_BOUNDARY_PREFIX, assertNotSensitiveCommand, type FsMethod,
 } from 'ds-harness-remote/internal'
 import { classifyCommand, redactCommand } from './command-policy.js'
@@ -253,16 +253,60 @@ export function apply(ctx: Context): void {
     return Buffer.concat(chunks)
   }
 
-  /** Stream B → C without buffering the whole file on the initiator (TD-4). */
+  /**
+   * Run a pre-flight probe. A failure is a real failed operation (device
+   * offline, sensitive path, missing Android storage, old peer) and must be
+   * audited and translated; a success is not logged here because the operation
+   * that follows writes the single row for this task.
+   */
+  const withProbeAudit = async <T>(
+    node: MeshNode, purpose: string, kind: MeshAuditInput['kind'], action: string,
+    targetSummary: string, run: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; reason: string }> => {
+    try {
+      return { ok: true, value: await run() }
+    } catch (error) {
+      const reason = toolError(error)
+      auditOut({
+        node, purpose, kind, action, targetSummary, approval: 'auto_readonly',
+        outcome: reason === 'ANDROID_STORAGE_PERMISSION_DENIED' || reason === 'ANDROID_STORAGE_RESTART_REQUIRED'
+          ? 'permission_denied' : 'error',
+        errorCode: reason,
+      })
+      return { ok: false, reason }
+    }
+  }
+
+  /** Stat a file, translating transport failures into the same stable reasons
+   * the RPC path produces. Used for pre-flight checks that must not escape as
+   * raw exceptions. */
+  const statOrThrow = async (
+    node: MeshNode, path: string, purpose: string, signal?: AbortSignal,
+  ): Promise<{ exists: boolean; size: number; mtimeMs: number; isImage: boolean }> => {
+    try {
+      return await callFs(node, 'mesh.fs.stat', { path, audit: { purpose } }, signal) as {
+        exists: boolean; size: number; mtimeMs: number; isImage: boolean
+      }
+    } catch (error) {
+      throw Object.assign(new Error(toolError(error)), { code: toolError(error) })
+    }
+  }
+
+  /**
+   * Stream B → C without buffering the whole file on the initiator (TD-4).
+   *
+   * `limit` is resolved by the caller from every leg's transport mode: a
+   * relayed hop caps at 50 MiB, a verified direct hop at 500 MiB. Checking
+   * only the destination writeOpen would let an `A ← B` pull over relay
+   * through at the direct-path limit.
+   */
   const pump = async (
     from: MeshNode, fromPath: string, to: MeshNode, toPath: string,
-    purpose: string, overwrite: boolean, signal?: AbortSignal,
+    purpose: string, overwrite: boolean, limit: number, signal?: AbortSignal,
   ): Promise<number> => {
-    const stat = await callFs(from, 'mesh.fs.stat', { path: fromPath, audit: { purpose } }, signal) as {
-      exists: boolean; size: number
-    }
+    const stat = await statOrThrow(from, fromPath, purpose, signal)
     if (!stat.exists) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' })
-    if (stat.size > DIRECT_FILE_MAX_BYTES) throw Object.assign(new Error('FILE_TOO_LARGE'), { code: 'FILE_TOO_LARGE' })
+    if (stat.size > limit) throw Object.assign(new Error('FILE_TOO_LARGE'), { code: 'FILE_TOO_LARGE' })
     const opened = await callFs(to, 'mesh.fs.writeOpen', {
       path: toPath, totalBytes: stat.size, overwrite, createParents: true, audit: { purpose },
     }, signal) as { uploadId: string }
@@ -436,9 +480,13 @@ export function apply(ctx: Context): void {
       const mode = text(args.mode) || 'auto'
       if (mesh === undefined) return { ok: false, reason: 'mesh_unavailable' }
       const node = resolveTarget(text(args.device))
-      const stat = await callFs(node, 'mesh.fs.stat', { path, audit: { purpose } }, exec.signal) as {
-        exists: boolean; size: number; isImage: boolean
-      }
+      // The probe is part of the read operation: a device-offline/sensitive-path/
+      // storage-permission failure here is a failed read and gets audited as one.
+      const probe = await withProbeAudit(node, purpose, 'fs_read', 'read', path, async () =>
+        await statOrThrow(node, path, purpose, exec.signal))
+      if (!probe.ok) return { ok: false, reason: probe.reason }
+      const stat = probe.value
+      if (!stat.exists) return { ok: false, reason: 'NOT_FOUND' }
       const asImage = mode === 'image' || (mode === 'auto' && stat.isImage)
       if (asImage) {
         if (attachments === undefined) return { ok: false, reason: 'attachments_unavailable' }
@@ -489,13 +537,21 @@ export function apply(ctx: Context): void {
       const overwrite = args.overwrite === true
       if (mesh === undefined) return { ok: false, reason: 'mesh_unavailable' }
       const node = resolveTarget(text(args.device))
-      const stat = await callFs(node, 'mesh.fs.stat', { path, audit: { purpose } }, exec.signal) as { exists: boolean; size: number; mtimeMs: number }
       const content = text(args.content)
       const bytes = Buffer.byteLength(content, 'utf8')
+      // Pre-flight: an existing target without explicit consent is refused
+      // before the user is shown a card promising "write new file" that would
+      // then fail with ALREADY_EXISTS. The model must retry with overwrite: true
+      // so the overwrite warning shows the original size and mtime.
+      const probe = await withProbeAudit(node, purpose, 'fs_write', 'write', path, async () =>
+        await statOrThrow(node, path, purpose, exec.signal))
+      if (!probe.ok) return { ok: false, reason: probe.reason }
+      const stat = probe.value
+      if (stat.exists && !overwrite) return { ok: false, reason: 'ALREADY_EXISTS' }
       const verdict = await askApproval(REMOTE_FS_WRITE, approvalCard({
         title: '跨设备文件写入确认',
         purpose, device: node.name,
-        operation: stat.exists && overwrite ? '覆盖已存在文件' : '写入新文件',
+        operation: stat.exists ? '覆盖已存在文件' : '写入新文件',
         target: path,
         ...(stat.exists ? { extra: `原文件 ${stat.size} 字节，修改于 ${new Date(stat.mtimeMs).toISOString()}` } : {}),
       }), exec)
@@ -556,11 +612,24 @@ export function apply(ctx: Context): void {
       if (mesh === undefined) return { ok: false, reason: 'mesh_unavailable' }
       const node = resolveTarget(text(args.device))
       const target = action === 'move' ? `${path} → ${text(args.to_path)}` : path
+      // A move that would overwrite needs the same pre-flight + warning as a
+      // write: refusing early beats a card that promises a move that then fails.
+      let moveOverwriteWarning: string | undefined
+      if (action === 'move') {
+        const probe = await withProbeAudit(node, purpose, 'fs_manage', action, target, async () =>
+          await statOrThrow(node, text(args.to_path), purpose, exec.signal))
+        if (!probe.ok) return { ok: false, reason: probe.reason }
+        if (probe.value.exists) {
+          if (args.overwrite !== true) return { ok: false, reason: 'ALREADY_EXISTS' }
+          moveOverwriteWarning = `目标原文件 ${probe.value.size} 字节，修改于 ${new Date(probe.value.mtimeMs).toISOString()}`
+        }
+      }
       const verdict = await askApproval(REMOTE_FS_MANAGE, approvalCard({
         title: '跨设备文件变更确认',
         purpose, device: node.name,
         operation: action === 'mkdir' ? '新建目录' : action === 'move' ? '移动/重命名' : '删除',
         target,
+        ...(moveOverwriteWarning === undefined ? {} : { extra: moveOverwriteWarning }),
       }), exec)
       if (!verdict.allowed) {
         auditOut({ node, purpose, kind: 'fs_manage', action, targetSummary: target, approval: verdict.outcome === 'rejected' ? 'user_rejected' : 'not_applicable', outcome: verdict.outcome === 'rejected' ? 'rejected' : 'error', errorCode: verdict.outcome === 'rejected' ? 'USER_REJECTED' : 'APPROVAL_UNAVAILABLE' })
@@ -602,16 +671,31 @@ export function apply(ctx: Context): void {
       if (mesh === undefined) return { ok: false, reason: 'mesh_unavailable' }
       const from = resolveTarget(text(args.from_device))
       const to = resolveTarget(text(args.to_device))
-      const stat = await callFs(to, 'mesh.fs.stat', { path: toPath, audit: { purpose } }, exec.signal) as { exists: boolean; size: number; mtimeMs: number }
-      const needsApproval = stat.exists
+      // Pre-flight the destination so a card never promises an overwrite that
+      // the transfer would refuse, and so the warning carries the old size.
+      const probe = await withProbeAudit(to, purpose, 'fs_transfer', 'copy', toPath, async () =>
+        await statOrThrow(to, toPath, purpose, exec.signal))
+      if (!probe.ok) return { ok: false, reason: probe.reason }
+      const stat = probe.value
+      if (stat.exists && !overwrite) return { ok: false, reason: 'ALREADY_EXISTS' }
+      // A relayed hop caps at 50 MiB; only a verified direct path may use the
+      // 500 MiB budget. Every non-local leg is checked, since an A←B pull
+      // writes locally and never consults a remote writeOpen limit.
+      const remoteLegs = [from, to].filter(node => node.self !== true)
+      const direct = remoteLegs.length > 0
+        && remoteLegs.every(node => {
+          const mode = mesh.transportModeFor(node.nodeId)
+          return mode === 'LAN' || mode === 'P2P'
+        })
+      const limit = direct ? DIRECT_FILE_MAX_BYTES : RELAY_FILE_MAX_BYTES
       let approvalValue: MeshAuditInput['approval'] = 'auto_readonly'
-      if (needsApproval) {
+      if (stat.exists) {
         const verdict = await askApproval(REMOTE_FS_COPY, approvalCard({
           title: '跨设备文件覆盖确认',
           purpose, device: to.name,
           operation: '覆盖已存在文件',
           target: `${from.name}:${fromPath} → ${to.name}:${toPath}`,
-          ...(stat.exists ? { extra: `目标原文件 ${stat.size} 字节，修改于 ${new Date(stat.mtimeMs).toISOString()}` } : {}),
+          extra: `目标原文件 ${stat.size} 字节，修改于 ${new Date(stat.mtimeMs).toISOString()}`,
         }), exec)
         if (!verdict.allowed) {
           auditOut({ node: to, purpose, kind: 'fs_transfer', action: 'copy', targetSummary: toPath, approval: verdict.outcome === 'rejected' ? 'user_rejected' : 'not_applicable', outcome: verdict.outcome === 'rejected' ? 'rejected' : 'error', errorCode: verdict.outcome === 'rejected' ? 'USER_REJECTED' : 'APPROVAL_UNAVAILABLE' })
@@ -619,8 +703,11 @@ export function apply(ctx: Context): void {
         }
         approvalValue = 'user_allowed'
       }
-      const result = await withAudit(to, purpose, 'fs_transfer', 'copy', `${from.name}:${fromPath} → ${to.name}:${toPath}`, approvalValue, async () => {
-        const bytes = await pump(from, fromPath, to, toPath, purpose, overwrite, exec.signal)
+      // Attribute the outbound row to the remote leg the initiator actually
+      // touched. For an A←B pull that is the source, not localhost.
+      const auditNode = from.self !== true ? from : to
+      const result = await withAudit(auditNode, purpose, 'fs_transfer', 'copy', `${from.name}:${fromPath} → ${to.name}:${toPath}`, approvalValue, async () => {
+        const bytes = await pump(from, fromPath, to, toPath, purpose, overwrite, limit, exec.signal)
         return { bytes }
       })
       if (!result.ok) return { ok: false, reason: result.reason }

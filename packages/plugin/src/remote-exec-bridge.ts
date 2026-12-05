@@ -185,6 +185,10 @@ export class RemoteExecBridge {
  * literal text). When the command starts with `powershell`/`pwsh` we spawn it
  * directly and pass everything after the executable name through unchanged;
  * otherwise `cmd /d /s /c` keeps the familiar `dir`, `for /L` and `&&` syntax.
+ *
+ * A bare cmdlet name (`Get-ChildItem …`) is not a cmd.exe command at all, so
+ * it is routed to PowerShell — otherwise the read-only allowlist would offer
+ * commands that the command host then rejects.
  */
 function spawnWindows(command: string, cwd: string | undefined) {
   const options = { cwd, stdio: ['ignore', 'pipe', 'pipe'] as Array<'ignore' | 'pipe'>, windowsHide: true }
@@ -197,7 +201,18 @@ function spawnWindows(command: string, cwd: string | undefined) {
     const args = tokenizePowershellArgs(rest)
     return spawn(exe, args, options)
   }
+  const first = command.trim().split(/\s+/, 1)[0] ?? ''
+  if (POWERSHELL_CMDLETS.test(stripQuotes(first))) {
+    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], options)
+  }
   return spawn('cmd.exe', ['/d', '/s', '/c', command], options)
+}
+
+/** Verb-Noun cmdlet names that are safe to route to Windows PowerShell. */
+const POWERSHELL_CMDLETS = /^(?:get|select|measure|where|sort|format|out|test|resolve|convertto|convertfrom|write|find|compare|join|split|group)-[a-z]+$/i
+
+function stripQuotes(token: string): string {
+  return token.replace(/^["']|["']$/g, '')
 }
 
 /** Split a PowerShell argument string, honouring single and double quotes. */

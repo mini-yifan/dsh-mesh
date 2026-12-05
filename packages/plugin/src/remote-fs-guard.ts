@@ -37,13 +37,22 @@ function homeDenied(): string[] {
     const appData = process.env.APPDATA
     if (appData !== undefined) common.push(join(appData, 'Microsoft', 'Credentials'))
   }
+  // `/proc/self/environ` and `/proc/<pid>/environ` expose every API key and
+  // token of the Host process to a read-only `cat`; the fs guard must refuse
+  // them even though they are not under the user's home.
+  common.push('/proc/self/environ', '/proc/environ')
   return common
 }
 
-/** `~/.dsh/auth*` files: deny the credential family, not the whole .dsh dir. */
+/** `~/.dsh/auth*` files and directories: deny the whole credential family. */
 function matchesAuthPrefix(candidate: string): boolean {
   const dir = join(home(), '.dsh')
-  return dirname(candidate) === dir && /^auth/i.test(candidate.slice(dir.length + 1))
+  // Compare canonical, lower-cased forms so `~/.dsh/AUTH/…` and a symlinked
+  // `~/.dsh` cannot slip past, and so a *directory* named `auth-tokens` is
+  // covered exactly like the `auth.json` file.
+  const canonical = nearestReal(normalize(resolve(candidate))).toLowerCase()
+  const root = `${nearestReal(normalize(resolve(dir))).toLowerCase()}${sep.toLowerCase()}`
+  return canonical.startsWith(root) && /^auth/i.test(canonical.slice(root.length))
 }
 
 /** Realpath of the nearest existing ancestor, with the missing tail re-appended. */
@@ -94,6 +103,22 @@ export class RemoteFsGuard {
   /** Also verify a second path (move/copy destination) before use. */
   resolvePair(from: string, to: string): { from: string; to: string } {
     return { from: this.resolve(from), to: this.resolve(to) }
+  }
+
+  /**
+   * True when a path is safe to touch, without throwing. Used by `search()`
+   * while walking descendants: a protected directory must be skipped, not
+   * abort the whole search.
+   */
+  allows(requested: string): boolean {
+    try {
+      this.assertNotSensitive(this.canonicalize(
+        isAbsolute(requested) ? normalize(requested) : resolve(home(), requested),
+      ))
+      return true
+    } catch {
+      return false
+    }
   }
 
   private canonicalize(absolute: string): string {
@@ -158,17 +183,27 @@ export function androidStorageStatus(platformName: string): AndroidStorageStatus
  * Credential-bearing path fragments that must never appear in a remote command
  * (TD-8.1 / FR-3.3). A read-only `cat ~/.ssh/id_rsa` is in the exec whitelist,
  * so the command text itself needs its own guard: the fs guard cannot see it.
+ *
+ * The file-name patterns use an explicit boundary instead of `$`: a trailing
+ * argument or a pipeline (`cat ~/.dsh/auth.json | head`) must still match, and
+ * that shape is exactly what the read-only pipeline rule would otherwise wave
+ * through without confirmation.
  */
 const SENSITIVE_COMMAND_PATTERNS: RegExp[] = [
-  /(?:\.ssh|\.gnupg|\.aws|\.kube)(?:\/|\\|$)/i,
+  /(?:\.ssh|\.gnupg|\.aws|\.kube)(?:[\/\\]|$|\s|['";|&])/i,
   /\.npmrc|\.netrc/i,
-  /(?:^|[\/\\])auth[^\/\\]*$/i,
+  /(?:^|[\/\\])auth[^\/\\\s'";|&]*(?:$|\s|['";|&])/i,
+  // `~/.dsh/auth-tokens/...`: the credential family is a *directory* too.
+  /(?:^|[\/\\])auth[^\/\\\s'";|&]*[\/\\]/i,
   /(?:Library[\/\\]Keychains|Microsoft[\/\\]Credentials)/i,
   /etc[\/\\]shadow/i,
   /\.docker[\/\\]config\.json/i,
   /server-credentials|identity-store|trusted-peers/i,
   // Mesh's own state (server URL, node ids, prefs) and device profile.
-  /(?:^|[\/\\])\.dsh-mesh(?:[\/\\]|$)|(?:^|[\/\\])state\.json$|device-profile/i,
+  /(?:^|[\/\\])\.dsh-mesh(?:[\/\\]|$|\s|['";|&])|(?:^|[\/\\])state\.json(?:$|\s|['";|&])|device-profile/i,
+  // Process environments carry API keys, tokens and database URLs.
+  /(?:^|[\/\\])proc[\/\\](?:self|[0-9]+|\*)[\/\\]environ(?:$|\s|['";|&])/i,
+  /\/proc\/environ(?:$|\s|['";|&])/i,
 ]
 
 /** Fail closed on commands that could exfiltrate credentials, even read-only ones. */

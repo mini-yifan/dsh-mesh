@@ -12,7 +12,7 @@
  * truncated before reaching this module.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export interface MeshAuditEntry {
@@ -50,6 +50,11 @@ const KEEP_AFTER_ROTATION = 500
 const ROTATE_AT = 600
 const PURPOSES_MAX = 160
 const SUMMARY_MAX = 240
+/**
+ * Counts every append toward a cheap size re-check, so an externally truncated
+ * or externally grown file is noticed without reading it on every write.
+ */
+const ROTATE_CHECK_EVERY = 25
 
 /** Patterns whose captured value must never land on disk. */
 const REDACTIONS: Array<[RegExp, string]> = [
@@ -82,6 +87,9 @@ function isEntry(value: unknown): value is MeshAuditEntry {
 
 export class MeshAuditLog {
   private readonly file: string
+  /** In-memory row estimate; `undefined` until the first append probes the file. */
+  private rows: number | undefined
+  private appendsSinceCheck = 0
 
   constructor(
     private readonly stateDir: string,
@@ -90,7 +98,16 @@ export class MeshAuditLog {
     this.file = join(stateDir, 'audit-log.jsonl')
   }
 
-  /** Append one entry; rotate atomically at 600 rows keeping the newest 500. */
+  /**
+   * Append one entry.
+   *
+   * Hot path is a plain `appendFileSync`: O(1) per row, so a burst of activity
+   * cannot turn into a full-file rewrite per row. Every `ROTATE_CHECK_EVERY`
+   * appends (and whenever the in-memory estimate says the file is large
+   * enough) the file is compacted to the newest `KEEP_AFTER_ROTATION` rows via
+   * write-temp + rename, which keeps both disk use and the visible window
+   * bounded without paying a rewrite for every entry.
+   */
   append(input: MeshAuditInput): MeshAuditEntry {
     const entry: MeshAuditEntry = {
       id: auditId(),
@@ -101,21 +118,44 @@ export class MeshAuditLog {
     }
     const line = `${JSON.stringify(entry)}\n`
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
-    const temporary = `${this.file}.tmp`
-    // Read + rewrite in one step: an append-only file that is rotated only at
-    // exactly 600 rows would keep growing after the 601st write. Keeping the
-    // newest 500 whenever the file exceeded the ceiling bounds disk use.
-    let existing = ''
-    try {
-      existing = readFileSync(this.file, 'utf8')
-    } catch {
-      // First write: the file does not exist yet.
+    if (this.rows === undefined) this.rows = this.countRows()
+    appendFileSync(this.file, line, { mode: 0o600 })
+    this.rows += 1
+    this.appendsSinceCheck += 1
+    if (this.rows >= ROTATE_AT || this.appendsSinceCheck >= ROTATE_CHECK_EVERY) {
+      this.appendsSinceCheck = 0
+      this.rows = this.compact()
     }
-    const lines = existing.split('\n').filter(text => text.trim() !== '')
-    const kept = lines.length >= ROTATE_AT ? lines.slice(-(KEEP_AFTER_ROTATION - 1)) : lines
-    writeFileSync(temporary, `${kept.join('\n')}${kept.length > 0 ? '\n' : ''}${line}`, { mode: 0o600 })
-    renameSync(temporary, this.file)
     return entry
+  }
+
+  /** Count parseable JSONL rows without loading them all into objects. */
+  private countRows(): number {
+    try {
+      const text = readFileSync(this.file, 'utf8')
+      let count = 0
+      for (const line of text.split('\n')) if (line.trim() !== '') count += 1
+      return count
+    } catch {
+      return 0
+    }
+  }
+
+  /** Rewrite the file with only the newest rows. Returns the retained count. */
+  private compact(): number {
+    let text: string
+    try {
+      text = readFileSync(this.file, 'utf8')
+    } catch {
+      return 0
+    }
+    const lines = text.split('\n').filter(line => line.trim() !== '')
+    if (lines.length < ROTATE_AT) return lines.length
+    const kept = lines.slice(-KEEP_AFTER_ROTATION)
+    const temporary = `${this.file}.tmp`
+    writeFileSync(temporary, `${kept.join('\n')}\n`, { mode: 0o600 })
+    renameSync(temporary, this.file)
+    return kept.length
   }
 
   /** Newest first. `total` is the count of all matching rows before `limit`. */
@@ -150,6 +190,8 @@ export class MeshAuditLog {
     const temporary = `${this.file}.tmp`
     writeFileSync(temporary, '', { mode: 0o600 })
     renameSync(temporary, this.file)
+    this.rows = 0
+    this.appendsSinceCheck = 0
     return total
   }
 }

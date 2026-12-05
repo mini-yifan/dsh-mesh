@@ -155,7 +155,13 @@ export async function loadWeriftFactory(options: WeriftFactoryOptions = {}): Pro
     const factory = buildWeriftFactory(werift, { ...options, preferredHostIpv4Candidates: routeCandidates })
     if (cacheable) cachedFactory = factory
     return factory
-  } catch {
+  } catch (error) {
+    // An empty catch here silently downgrades every session to Relay: the code
+    // looks bundled and correct while LAN/P2P never engages. DSH_RTC_DEBUG=1
+    // names the real reason.
+    if (process.env.DSH_RTC_DEBUG === '1') {
+      console.error('[werift] factory unavailable:', error instanceof Error ? error.message : error)
+    }
     return undefined
   }
 }
