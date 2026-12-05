@@ -93,13 +93,15 @@ describe('sensitive command guard (FR-3.3)', () => {
     for (const command of [
       'cat ~/.ssh/id_rsa', 'cat ~/.aws/credentials', 'type C:\\Users\\me\\.ssh\\id_rsa',
       'cat /etc/shadow', 'cat ~/.npmrc', 'cat /root/.dsh/auth.json',
+      'cat /root/.dsh/dsh-mesh/state.json', 'cat ~/.dsh/dsh-mesh/device-profile.json',
+      'cat C:\\Users\\A\\.dsh\\dsh-mesh\\state.json',
     ]) {
       expect(() => assertNotSensitiveCommand(command)).toThrow(/protected credential/i)
     }
   })
 
   it('allows ordinary read-only commands', () => {
-    for (const command of ['git status', 'ls -la', 'cat README.md', 'ps aux | grep node']) {
+    for (const command of ['git status', 'ls -la', 'cat README.md', 'ps aux | grep node', 'cat /tmp/state.json.bak']) {
       expect(() => assertNotSensitiveCommand(command)).not.toThrow()
     }
   })

@@ -167,6 +167,8 @@ const SENSITIVE_COMMAND_PATTERNS: RegExp[] = [
   /etc[\/\\]shadow/i,
   /\.docker[\/\\]config\.json/i,
   /server-credentials|identity-store|trusted-peers/i,
+  // Mesh's own state (server URL, node ids, prefs) and device profile.
+  /(?:^|[\/\\])\.dsh-mesh(?:[\/\\]|$)|(?:^|[\/\\])state\.json$|device-profile/i,
 ]
 
 /** Fail closed on commands that could exfiltrate credentials, even read-only ones. */
