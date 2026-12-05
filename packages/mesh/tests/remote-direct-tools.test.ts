@@ -94,6 +94,29 @@ describe('remote-direct-tools (TD-2/TD-7)', () => {
     }))
   })
 
+  it('sends only schema-legal params (no top-level purpose) to strict RPC schemas', async () => {
+    // The Host schemas are `.strict()`; a stray top-level `purpose` was
+    // rejected as INVALID_MESSAGE on list/search/readText/exec.
+    const { fsListParams, fsSearchParams, fsReadTextParams, execRunParams } =
+      await import('../../plugin/src/remote-direct-contract.js')
+    const audit = { purpose: '测试' }
+    expect(fsListParams.safeParse({ path: '/tmp', audit }).success).toBe(true)
+    expect(fsSearchParams.safeParse({ root: '/tmp', query: 'x', audit }).success).toBe(true)
+    expect(fsReadTextParams.safeParse({ path: '/tmp/a', audit }).success).toBe(true)
+    expect(execRunParams.safeParse({ command: 'ls', audit }).success).toBe(true)
+    expect(fsListParams.safeParse({ path: '/tmp', purpose: 'x', audit }).success).toBe(false)
+
+    const { tools, calls } = harness()
+    await tools.get('remote_fs_list').execute({ device: '随身手机', path: '/sdcard', purpose: '列目录' }, exec)
+    await tools.get('remote_fs_search').execute({ device: '随身手机', root: '/sdcard', query: 'x', purpose: '搜' }, exec)
+    await tools.get('remote_fs_read').execute({ device: '随身手机', path: '/sdcard/a.txt', purpose: '读' }, exec)
+    await tools.get('remote_exec').execute({ device: '随身手机', command: 'git status', purpose: '查状态' }, exec)
+    for (const call of calls) {
+      if (call.method === 'mesh.fs.writeChunk' || call.method === 'mesh.fs.writeCommit') continue
+      expect(Object.keys(call.params)).not.toContain('purpose')
+    }
+  })
+
   it('requires a non-empty purpose', async () => {
     const { tools } = harness()
     await expect(tools.get('remote_fs_list').execute(

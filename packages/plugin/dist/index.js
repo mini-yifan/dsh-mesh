@@ -99766,12 +99766,8 @@ var RemoteExecBridge = class {
   }
   execute(command, cwd2, timeoutMs) {
     return new Promise((resolve10) => {
-      const child = process.platform === "win32" ? spawn7("cmd.exe", ["/d", "/s", "/c", command], {
-        cwd: cwd2,
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-        detached: true
-      }) : spawn7("/bin/sh", ["-c", command], {
+      const windows = process.platform === "win32";
+      const child = windows ? spawnWindows(command, cwd2) : spawn7("/bin/sh", ["-c", command], {
         cwd: cwd2,
         stdio: ["ignore", "pipe", "pipe"],
         detached: true
@@ -99805,21 +99801,31 @@ var RemoteExecBridge = class {
           stderrTruncated
         });
       };
-      const timer2 = setTimeout(() => {
-        timedOut = true;
+      const killTree = (signal) => {
+        if (windows) {
+          try {
+            spawn7("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+              stdio: "ignore",
+              windowsHide: true
+            });
+          } catch {
+          }
+          return;
+        }
         try {
-          process.kill(-child.pid, "SIGTERM");
+          process.kill(-child.pid, signal);
         } catch {
           try {
-            child.kill("SIGTERM");
+            child.kill(signal);
           } catch {
           }
         }
+      };
+      const timer2 = setTimeout(() => {
+        timedOut = true;
+        killTree("SIGTERM");
         killTimer = setTimeout(() => {
-          try {
-            process.kill(-child.pid, "SIGKILL");
-          } catch {
-          }
+          killTree("SIGKILL");
           finish(-1, "SIGKILL");
         }, 3e3);
         killTimer.unref?.();
@@ -99844,6 +99850,56 @@ var RemoteExecBridge = class {
     });
   }
 };
+function spawnWindows(command, cwd2) {
+  const options = { cwd: cwd2, stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+  const match = /^\s*(powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+([\s\S]*)$/i.exec(command);
+  if (match !== null) {
+    const exe = match[1];
+    const rest = match[2];
+    const args = tokenizePowershellArgs(rest);
+    return spawn7(exe, args, options);
+  }
+  return spawn7("cmd.exe", ["/d", "/s", "/c", command], options);
+}
+function tokenizePowershellArgs(input4) {
+  const args = [];
+  let current = "";
+  let quote;
+  let started = false;
+  for (let i = 0; i < input4.length; i += 1) {
+    const char = input4[i];
+    if (quote !== void 0) {
+      if (char === quote) {
+        if (quote === "'" && input4[i + 1] === "'") {
+          current += "'";
+          i += 1;
+          continue;
+        }
+        quote = void 0;
+        continue;
+      }
+      current += char;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      started = true;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      if (started || current !== "") {
+        args.push(current);
+        current = "";
+        started = false;
+      }
+      continue;
+    }
+    current += char;
+    started = true;
+  }
+  if (started || current !== "") args.push(current);
+  return args;
+}
 
 // packages/plugin/src/file-viewer-contract.ts
 var REMOTE_FILE_CHUNK_BYTES = 512 * 1024;

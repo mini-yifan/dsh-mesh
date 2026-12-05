@@ -39,6 +39,19 @@ describe('RemoteExecBridge (TD-3 §4)', () => {
       .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
   })
 
+  it('tokenizes PowerShell arguments without letting the shell re-split quotes', async () => {
+    // Exported only for the Windows spawn path; assert the quoting rules.
+    const { tokenizePowershellArgs } = await import('../src/remote-exec-bridge.js')
+    expect(tokenizePowershellArgs('-NoProfile -Command "Write-Output 3"'))
+      .toEqual(['-NoProfile', '-Command', 'Write-Output 3'])
+    expect(tokenizePowershellArgs("-NoProfile -Command 'Write-Output 3'"))
+      .toEqual(['-NoProfile', '-Command', 'Write-Output 3'])
+    expect(tokenizePowershellArgs("-Command \"('x' * 200000)\""))
+      .toEqual(['-Command', "('x' * 200000)"])
+    expect(tokenizePowershellArgs("-Command 'it''s here'"))
+      .toEqual(['-Command', "it's here"])
+  })
+
   it('rejects invalid params with INVALID_MESSAGE', async () => {
     const exec = new RemoteExecBridge()
     await expect(exec.run({ command: '', audit })).rejects.toMatchObject({ code: 'INVALID_MESSAGE' })

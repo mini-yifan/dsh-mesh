@@ -87,13 +87,15 @@ export class RemoteExecBridge {
     return new Promise((resolve) => {
       // A shell is required for pipelines and built-ins; stdin is closed so a
       // command can never block waiting for interactive input (TD-3 §4).
-      const child = process.platform === 'win32'
-        ? spawn('cmd.exe', ['/d', '/s', '/c', command], {
-            cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: true,
-          })
-        : spawn('/bin/sh', ['-c', command], {
-            cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-          })
+      //
+      // Windows must NOT be detached: a detached cmd.exe hands its child .exe
+      // (hostname, whoami, powershell…) a different console, and their stdout
+      // never reaches our pipe even though cmd's own built-ins (echo) do.
+      // The timeout path kills the tree with `taskkill /T` instead.
+      const windows = process.platform === 'win32'
+      const child = windows ? spawnWindows(command, cwd) : spawn('/bin/sh', ['-c', command], {
+        cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
+      })
       let stdout: Buffer<ArrayBufferLike> = Buffer.alloc(0)
       let stderr: Buffer<ArrayBufferLike> = Buffer.alloc(0)
       let stdoutTruncated = false
@@ -128,12 +130,26 @@ export class RemoteExecBridge {
         })
       }
 
+      const killTree = (signal: 'SIGTERM' | 'SIGKILL'): void => {
+        if (windows) {
+          // `taskkill /T` walks the child tree; /F is the only reliable stop
+          // for a cmd.exe console host, so the graceful step is skipped.
+          try {
+            spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+              stdio: 'ignore', windowsHide: true,
+            })
+          } catch { /* already gone */ }
+          return
+        }
+        // Kill the whole process group: shell children must not survive.
+        try { process.kill(-child.pid!, signal) } catch { try { child.kill(signal) } catch { /* gone */ } }
+      }
+
       const timer = setTimeout(() => {
         timedOut = true
-        // Kill the whole process group: shell children must not survive.
-        try { process.kill(-child.pid!, 'SIGTERM') } catch { try { child.kill('SIGTERM') } catch { /* gone */ } }
+        killTree('SIGTERM')
         killTimer = setTimeout(() => {
-          try { process.kill(-child.pid!, 'SIGKILL') } catch { /* gone */ }
+          killTree('SIGKILL')
           finish(-1, 'SIGKILL')
         }, 3_000)
         killTimer.unref?.()
@@ -151,6 +167,7 @@ export class RemoteExecBridge {
         stderrTruncated = stderrTruncated || result.truncated
       })
       child.on('error', () => finish(-1, 'SPAWN_FAILED'))
+      // `close` (not `exit`): stdio may still be draining when `exit` fires.
       child.on('close', (code, signal) => {
         clearTimeout(timer)
         if (timedOut && killTimer !== undefined) return // SIGKILL path finishes
@@ -158,4 +175,57 @@ export class RemoteExecBridge {
       })
     })
   }
+}
+
+/**
+ * Windows command host.
+ *
+ * `cmd.exe` re-parses its `/c` line, which mangles a quoted PowerShell
+ * argument (`powershell -Command "Write-Output 3"` reaches PowerShell as the
+ * literal text). When the command starts with `powershell`/`pwsh` we spawn it
+ * directly and pass everything after the executable name through unchanged;
+ * otherwise `cmd /d /s /c` keeps the familiar `dir`, `for /L` and `&&` syntax.
+ */
+function spawnWindows(command: string, cwd: string | undefined) {
+  const options = { cwd, stdio: ['ignore', 'pipe', 'pipe'] as Array<'ignore' | 'pipe'>, windowsHide: true }
+  const match = /^\s*(powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+([\s\S]*)$/i.exec(command)
+  if (match !== null) {
+    const exe = match[1]!
+    const rest = match[2]!
+    // Split only the leading switches from the payload so `-Command "a b"`
+    // stays one argument; anything without -Command/-File is passed verbatim.
+    const args = tokenizePowershellArgs(rest)
+    return spawn(exe, args, options)
+  }
+  return spawn('cmd.exe', ['/d', '/s', '/c', command], options)
+}
+
+/** Split a PowerShell argument string, honouring single and double quotes. */
+export function tokenizePowershellArgs(input: string): string[] {
+  const args: string[] = []
+  let current = ''
+  let quote: '"' | "'" | undefined
+  let started = false
+  for (let i = 0; i < input.length; i += 1) {
+    const char = input[i]!
+    if (quote !== undefined) {
+      if (char === quote) {
+        // A doubled quote inside a single-quoted PowerShell string is an escape.
+        if (quote === "'" && input[i + 1] === "'") { current += "'"; i += 1; continue }
+        quote = undefined
+        continue
+      }
+      current += char
+      continue
+    }
+    if (char === '"' || char === "'") { quote = char; started = true; continue }
+    if (/\s/.test(char)) {
+      if (started || current !== '') { args.push(current); current = ''; started = false }
+      continue
+    }
+    current += char
+    started = true
+  }
+  if (started || current !== '') args.push(current)
+  return args
 }

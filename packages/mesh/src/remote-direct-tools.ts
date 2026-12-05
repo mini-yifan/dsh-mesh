@@ -351,7 +351,7 @@ export function apply(ctx: Context): void {
       const node = resolveTarget(text(args.device))
       const result = await withAudit(node, purpose, 'fs_read', 'list', path, 'auto_readonly', async () =>
         await callFs(node, 'mesh.fs.list', {
-          path, purpose,
+          path,
           ...(text(args.sort) === '' ? {} : { sort: text(args.sort) as 'name' | 'mtime' | 'size' }),
           ...(text(args.order) === '' ? {} : { order: text(args.order) as 'asc' | 'desc' }),
           ...(typeof args.limit === 'number' ? { limit: Math.min(args.limit, 2000) } : {}),
@@ -392,7 +392,7 @@ export function apply(ctx: Context): void {
       const node = resolveTarget(text(args.device))
       const result = await withAudit(node, purpose, 'fs_read', 'search', root, 'auto_readonly', async () =>
         await callFs(node, 'mesh.fs.search', {
-          root, purpose,
+          root,
           ...(text(args.glob) === '' ? {} : { glob: text(args.glob) }),
           ...(text(args.query) === '' ? {} : { query: text(args.query) }),
           ...(typeof args.maxResults === 'number' ? { maxResults: Math.min(args.maxResults, 500) } : {}),
@@ -455,7 +455,7 @@ export function apply(ctx: Context): void {
       }
       const result = await withAudit(node, purpose, 'fs_read', 'read', path, 'auto_readonly', async () =>
         await callFs(node, 'mesh.fs.readText', {
-          path, purpose,
+          path,
           ...(typeof args.startLine === 'number' ? { startLine: args.startLine } : {}),
           ...(typeof args.lineCount === 'number' ? { lineCount: args.lineCount } : {}),
           audit: { purpose },
@@ -680,7 +680,7 @@ export function apply(ctx: Context): void {
       }
       const result = await withAudit(node, purpose, 'exec', 'exec', redactCommand(command), approvalValue, async () =>
         await callExec(node, {
-          command, purpose,
+          command,
           ...(text(args.cwd) === '' ? {} : { cwd: text(args.cwd) }),
           ...(typeof args.timeout_ms === 'number' ? { timeoutMs: Math.min(args.timeout_ms, 120_000) } : {}),
           audit: { purpose },
