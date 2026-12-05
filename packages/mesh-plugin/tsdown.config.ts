@@ -3,14 +3,15 @@ import { defineConfig } from 'tsdown'
 /**
  * The desktop and phone installs do not run `pnpm install` for this package.
  * Bundle everything that is not a DSH host service, and leave `@deepseek-ai/*`
- * to the host's own module tree. Native WebRTC backends stay external because
- * v0 only uses Relay.
+ * to the host's own module tree. Native WebRTC backends stay external; the
+ * pure-JS werift path is bundled so LAN/P2P can be selected at runtime.
  */
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
     'device-agent': 'src/device-agent.ts',
     'return-files': 'src/return-files.ts',
+    'remote-direct-tools': 'src/remote-direct-tools.ts',
   },
   format: ['esm'],
   platform: 'node',

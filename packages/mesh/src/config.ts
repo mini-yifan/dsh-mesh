@@ -21,6 +21,8 @@ export interface MeshConfig {
   /** Escape hatch for a profile whose state.json was removed. */
   serverUrl?: string
   serverFingerprint?: string
+  /** Force Relay-only transport; default false enables LAN/P2P/TURN adaptive routing (TD-5). */
+  forceRelay?: boolean
   logLevel?: 'debug' | 'info' | 'warn' | 'error'
 }
 
@@ -36,6 +38,7 @@ export interface ResolvedMeshConfig {
   devComputerUse: boolean
   serverUrl?: string
   serverFingerprint?: string
+  forceRelay: boolean
   logLevel: 'debug' | 'info' | 'warn' | 'error'
 }
 
@@ -51,6 +54,7 @@ export const Config = s.object({
   devComputerUse: s.boolean(),
   serverUrl: s.string(),
   serverFingerprint: s.string(),
+  forceRelay: s.boolean(),
   logLevel: s.union(['debug', 'info', 'warn', 'error'] as const),
 })
 
@@ -79,6 +83,7 @@ export function resolveMeshConfig(input: MeshConfig = {}): ResolvedMeshConfig {
     ...(input.serverFingerprint?.trim() === undefined || input.serverFingerprint.trim() === ''
       ? {}
       : { serverFingerprint: input.serverFingerprint.trim() }),
+    forceRelay: input.forceRelay === true,
     logLevel: input.logLevel ?? 'info',
   }
 }

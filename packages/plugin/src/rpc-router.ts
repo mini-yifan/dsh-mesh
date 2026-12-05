@@ -17,6 +17,9 @@ import type { AcpPeerBridge } from './acp/peer-bridge.js'
 import { RpcError, safeErrorCode } from './safe-error.js'
 import type { WorkspaceUploadHost } from './workspace-upload.js'
 import type { PluginRouteBridge } from './plugin-route-bridge.js'
+import type { RemoteFsBridge } from './remote-fs-bridge.js'
+import type { RemoteExecBridge } from './remote-exec-bridge.js'
+import { FS_METHODS, EXEC_METHOD, DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 
 export { RpcError } from './safe-error.js'
 
@@ -59,6 +62,8 @@ const apiMethods = new Set([
   'workspace.upload.chunk',
   'workspace.upload.commit',
   'workspace.upload.abort',
+  ...FS_METHODS,
+  EXEC_METHOD,
 ])
 
 export const HOST_CAPABILITIES = [
@@ -70,6 +75,8 @@ export const HOST_CAPABILITIES = [
   'codex.appserver.transfer.v1',
   'agent.acp.v1',
   'agent.acp.transfer.v1',
+  DIRECT_FS_CAPABILITY,
+  DIRECT_EXEC_CAPABILITY,
 ] as const
 
 export class RpcRouter {
@@ -87,6 +94,9 @@ export class RpcRouter {
     private readonly workspaceTypes?: () => readonly RemoteWorkspaceTypeDescription[],
     private readonly pluginRoute?: PluginRouteBridge,
     private readonly workspaceUpload?: WorkspaceUploadHost,
+    /** Direct FS / Exec bridges are per-connection: they carry the inbound audit sink. */
+    private readonly remoteFs?: RemoteFsBridge,
+    private readonly remoteExec?: RemoteExecBridge,
   ) {}
 
   async closePeerStreams(): Promise<void> {
@@ -96,6 +106,7 @@ export class RpcRouter {
       this.codex?.closeAll(),
       this.acp?.closeAll(),
       this.workspaceUpload?.closeAll(),
+      Promise.resolve(this.remoteFs?.closeAll()),
     ])
   }
 
@@ -215,6 +226,22 @@ export class RpcRouter {
         return this.workspaceUpload.call(method, params)
       }
       case 'plugin.route.call': return this.requirePluginRoute().call(params)
+      case 'mesh.fs.roots':
+      case 'mesh.fs.list':
+      case 'mesh.fs.stat':
+      case 'mesh.fs.search':
+      case 'mesh.fs.readText':
+      case 'mesh.fs.readChunk':
+      case 'mesh.fs.writeOpen':
+      case 'mesh.fs.writeChunk':
+      case 'mesh.fs.writeCommit':
+      case 'mesh.fs.writeAbort':
+      case 'mesh.fs.mkdir':
+      case 'mesh.fs.move':
+      case 'mesh.fs.delete': {
+        return this.requireRemoteFs().call(method as Parameters<RemoteFsBridge['call']>[0], params)
+      }
+      case 'mesh.exec.run': return this.requireRemoteExec().run(params)
       default: throw new RpcError('METHOD_NOT_FOUND', 'The requested method does not exist.')
     }
   }
@@ -245,6 +272,20 @@ export class RpcRouter {
       throw new RpcError('FEATURE_NOT_SUPPORTED', 'This Host cannot forward local plugin routes.')
     }
     return this.pluginRoute
+  }
+
+  private requireRemoteFs(): RemoteFsBridge {
+    if (this.remoteFs === undefined) {
+      throw new RpcError('FEATURE_NOT_SUPPORTED', 'Direct filesystem access is unavailable on this Host.')
+    }
+    return this.remoteFs
+  }
+
+  private requireRemoteExec(): RemoteExecBridge {
+    if (this.remoteExec === undefined) {
+      throw new RpcError('FEATURE_NOT_SUPPORTED', 'Direct command execution is unavailable on this Host.')
+    }
+    return this.remoteExec
   }
 }
 

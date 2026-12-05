@@ -143,4 +143,12 @@ describe('Host runtime reconnect policy', () => {
     const config = resolveHostRuntimeConfig(state, resolveMeshConfig({ stateDir: '/tmp/x', platform: 'darwin' }))
     expect(config.serverFingerprint).toBeUndefined()
   })
+
+  it('enables LAN/P2P by default and honors an explicit forceRelay (TD-5)', () => {
+    const defaults = resolveMeshConfig({ stateDir: '/tmp/x', platform: 'darwin' })
+    expect(defaults.forceRelay).toBe(false)
+    expect(resolveHostRuntimeConfig(state, defaults).forceRelay).toBe(false)
+    const forced = resolveMeshConfig({ stateDir: '/tmp/x', platform: 'darwin', forceRelay: true })
+    expect(resolveHostRuntimeConfig(state, forced).forceRelay).toBe(true)
+  })
 })

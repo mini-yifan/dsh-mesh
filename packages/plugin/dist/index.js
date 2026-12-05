@@ -39,9 +39,9 @@ var __toESM = (mod3, isNodeMode, target3) => (target3 = mod3 != null ? __create(
   mod3
 ));
 
-// ../../node_modules/ws/lib/constants.js
+// node_modules/ws/lib/constants.js
 var require_constants = __commonJS({
-  "../../node_modules/ws/lib/constants.js"(exports, module) {
+  "node_modules/ws/lib/constants.js"(exports, module) {
     "use strict";
     var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
     var hasBlob = typeof Blob !== "undefined";
@@ -62,9 +62,9 @@ var require_constants = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/buffer-util.js
+// node_modules/ws/lib/buffer-util.js
 var require_buffer_util = __commonJS({
-  "../../node_modules/ws/lib/buffer-util.js"(exports, module) {
+  "node_modules/ws/lib/buffer-util.js"(exports, module) {
     "use strict";
     var { EMPTY_BUFFER } = require_constants();
     var FastBuffer = Buffer[Symbol.species];
@@ -137,9 +137,9 @@ var require_buffer_util = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/limiter.js
+// node_modules/ws/lib/limiter.js
 var require_limiter = __commonJS({
-  "../../node_modules/ws/lib/limiter.js"(exports, module) {
+  "node_modules/ws/lib/limiter.js"(exports, module) {
     "use strict";
     var kDone = Symbol("kDone");
     var kRun = Symbol("kRun");
@@ -187,9 +187,9 @@ var require_limiter = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/permessage-deflate.js
+// node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = __commonJS({
-  "../../node_modules/ws/lib/permessage-deflate.js"(exports, module) {
+  "node_modules/ws/lib/permessage-deflate.js"(exports, module) {
     "use strict";
     var zlib = __require("zlib");
     var bufferUtil = require_buffer_util();
@@ -570,9 +570,9 @@ var require_permessage_deflate = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/validation.js
+// node_modules/ws/lib/validation.js
 var require_validation = __commonJS({
-  "../../node_modules/ws/lib/validation.js"(exports, module) {
+  "node_modules/ws/lib/validation.js"(exports, module) {
     "use strict";
     var { isUtf8 } = __require("buffer");
     var { hasBlob } = require_constants();
@@ -771,9 +771,9 @@ var require_validation = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/receiver.js
+// node_modules/ws/lib/receiver.js
 var require_receiver = __commonJS({
-  "../../node_modules/ws/lib/receiver.js"(exports, module) {
+  "node_modules/ws/lib/receiver.js"(exports, module) {
     "use strict";
     var { Writable } = __require("stream");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -1394,9 +1394,9 @@ var require_receiver = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/sender.js
+// node_modules/ws/lib/sender.js
 var require_sender = __commonJS({
-  "../../node_modules/ws/lib/sender.js"(exports, module) {
+  "node_modules/ws/lib/sender.js"(exports, module) {
     "use strict";
     var { Duplex } = __require("stream");
     var { randomFillSync } = __require("crypto");
@@ -1887,9 +1887,9 @@ var require_sender = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/event-target.js
+// node_modules/ws/lib/event-target.js
 var require_event_target = __commonJS({
-  "../../node_modules/ws/lib/event-target.js"(exports, module) {
+  "node_modules/ws/lib/event-target.js"(exports, module) {
     "use strict";
     var { kForOnEventAttribute, kListener } = require_constants();
     var kCode = Symbol("kCode");
@@ -2116,9 +2116,9 @@ var require_event_target = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/extension.js
+// node_modules/ws/lib/extension.js
 var require_extension = __commonJS({
-  "../../node_modules/ws/lib/extension.js"(exports, module) {
+  "node_modules/ws/lib/extension.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function push2(dest, name2, elem) {
@@ -2269,16 +2269,16 @@ var require_extension = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/websocket.js
+// node_modules/ws/lib/websocket.js
 var require_websocket = __commonJS({
-  "../../node_modules/ws/lib/websocket.js"(exports, module) {
+  "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
     var EventEmitter3 = __require("events");
     var https = __require("https");
     var http = __require("http");
     var net2 = __require("net");
     var tls3 = __require("tls");
-    var { randomBytes: randomBytes14, createHash: createHash9 } = __require("crypto");
+    var { randomBytes: randomBytes14, createHash: createHash10 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -2946,7 +2946,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash9("sha1").update(key + GUID).digest("base64");
+        const digest = createHash10("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -3165,9 +3165,9 @@ var require_websocket = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/stream.js
+// node_modules/ws/lib/stream.js
 var require_stream = __commonJS({
-  "../../node_modules/ws/lib/stream.js"(exports, module) {
+  "node_modules/ws/lib/stream.js"(exports, module) {
     "use strict";
     var WebSocket4 = require_websocket();
     var { Duplex } = __require("stream");
@@ -3263,9 +3263,9 @@ var require_stream = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/subprotocol.js
+// node_modules/ws/lib/subprotocol.js
 var require_subprotocol = __commonJS({
-  "../../node_modules/ws/lib/subprotocol.js"(exports, module) {
+  "node_modules/ws/lib/subprotocol.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function parse5(header) {
@@ -3308,14 +3308,14 @@ var require_subprotocol = __commonJS({
   }
 });
 
-// ../../node_modules/ws/lib/websocket-server.js
+// node_modules/ws/lib/websocket-server.js
 var require_websocket_server = __commonJS({
-  "../../node_modules/ws/lib/websocket-server.js"(exports, module) {
+  "node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter3 = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash9 } = __require("crypto");
+    var { createHash: createHash10 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate();
     var subprotocol2 = require_subprotocol();
@@ -3622,7 +3622,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash9("sha1").update(key + GUID).digest("base64");
+        const digest = createHash10("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -3709,9 +3709,9 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/types.js
+// node_modules/dns-packet/types.js
 var require_types = __commonJS({
-  "../../node_modules/dns-packet/types.js"(exports) {
+  "node_modules/dns-packet/types.js"(exports) {
     "use strict";
     exports.toString = function(type) {
       switch (type) {
@@ -3905,9 +3905,9 @@ var require_types = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/rcodes.js
+// node_modules/dns-packet/rcodes.js
 var require_rcodes = __commonJS({
-  "../../node_modules/dns-packet/rcodes.js"(exports) {
+  "node_modules/dns-packet/rcodes.js"(exports) {
     "use strict";
     exports.toString = function(rcode) {
       switch (rcode) {
@@ -3986,9 +3986,9 @@ var require_rcodes = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/opcodes.js
+// node_modules/dns-packet/opcodes.js
 var require_opcodes = __commonJS({
-  "../../node_modules/dns-packet/opcodes.js"(exports) {
+  "node_modules/dns-packet/opcodes.js"(exports) {
     "use strict";
     exports.toString = function(opcode) {
       switch (opcode) {
@@ -4067,9 +4067,9 @@ var require_opcodes = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/classes.js
+// node_modules/dns-packet/classes.js
 var require_classes = __commonJS({
-  "../../node_modules/dns-packet/classes.js"(exports) {
+  "node_modules/dns-packet/classes.js"(exports) {
     "use strict";
     exports.toString = function(klass) {
       switch (klass) {
@@ -4104,9 +4104,9 @@ var require_classes = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/optioncodes.js
+// node_modules/dns-packet/optioncodes.js
 var require_optioncodes = __commonJS({
-  "../../node_modules/dns-packet/optioncodes.js"(exports) {
+  "node_modules/dns-packet/optioncodes.js"(exports) {
     "use strict";
     exports.toString = function(type) {
       switch (type) {
@@ -4198,9 +4198,9 @@ var require_optioncodes = __commonJS({
   }
 });
 
-// ../../node_modules/@leichtgewicht/ip-codec/index.cjs
+// node_modules/@leichtgewicht/ip-codec/index.cjs
 var require_ip_codec = __commonJS({
-  "../../node_modules/@leichtgewicht/ip-codec/index.cjs"(exports, module) {
+  "node_modules/@leichtgewicht/ip-codec/index.cjs"(exports, module) {
     var ipCodec = (function(exports2) {
       "use strict";
       Object.defineProperty(exports2, "__esModule", {
@@ -4391,9 +4391,9 @@ var require_ip_codec = __commonJS({
   }
 });
 
-// ../../node_modules/dns-packet/index.js
+// node_modules/dns-packet/index.js
 var require_dns_packet = __commonJS({
-  "../../node_modules/dns-packet/index.js"(exports) {
+  "node_modules/dns-packet/index.js"(exports) {
     "use strict";
     var Buffer9 = __require("buffer").Buffer;
     var types22 = require_types();
@@ -5819,9 +5819,9 @@ var require_dns_packet = __commonJS({
   }
 });
 
-// ../../node_modules/thunky/index.js
+// node_modules/thunky/index.js
 var require_thunky = __commonJS({
-  "../../node_modules/thunky/index.js"(exports, module) {
+  "node_modules/thunky/index.js"(exports, module) {
     "use strict";
     var nextTick = nextTickArgs;
     process.nextTick(upgrade, 42);
@@ -5868,9 +5868,9 @@ var require_thunky = __commonJS({
   }
 });
 
-// ../../node_modules/multicast-dns/index.js
+// node_modules/multicast-dns/index.js
 var require_multicast_dns = __commonJS({
-  "../../node_modules/multicast-dns/index.js"(exports, module) {
+  "node_modules/multicast-dns/index.js"(exports, module) {
     var packet = require_dns_packet();
     var dgram = __require("dgram");
     var thunky = require_thunky();
@@ -6041,7 +6041,7 @@ var require_multicast_dns = __commonJS({
   }
 });
 
-// ../../node_modules/werift/lib/index.mjs
+// node_modules/werift/lib/index.mjs
 var lib_exports = {};
 __export(lib_exports, {
   AAC_HBR_AU_HEADER_BITS: () => AAC_HBR_AU_HEADER_BITS,
@@ -8772,14 +8772,14 @@ function addressFromSocket(socket) {
   return [socket.remoteAddress, socket.remotePort];
 }
 async function waitForListening(server, host, port) {
-  return await new Promise((resolve9, reject) => {
+  return await new Promise((resolve10, reject) => {
     const onError = (error62) => {
       server.off("listening", onListening);
       reject(error62);
     };
     const onListening = () => {
       server.off("error", onError);
-      resolve9();
+      resolve10();
     };
     server.once("error", onError);
     server.once("listening", onListening);
@@ -10109,18 +10109,18 @@ function normalizeCandidateUfrag(message) {
   return { ...init, usernameFragment: fromString };
 }
 function settledState(event, current, done) {
-  return new Promise((resolve9) => {
+  return new Promise((resolve10) => {
     if (done(current()) || event.ended) {
-      resolve9(current());
+      resolve10(current());
       return;
     }
     const { unSubscribe } = event.subscribe(
       (state2) => {
         if (!done(state2)) return;
         unSubscribe();
-        resolve9(state2);
+        resolve10(state2);
       },
-      () => resolve9(current())
+      () => resolve10(current())
     );
   });
 }
@@ -10169,7 +10169,7 @@ function sameCodecList(a, b) {
 }
 var import_multicast_dns, __defProp2, __export2, EventTarget, BitWriter, BitWriter2, BufferChain, dumpBuffer, BitStream, binaryData_exports, NotEnoughDataError, BinaryReader, BinaryWriter, isObject3, isType, isPlainObject3, createContext, cloneContext, assertSchema, encodeCommon, encodeSchema, decodeCommon, decodeSchema, createUIntBE, assertLengthSpec, checkLength, checkLengthType, types, POLY_CRC32, POLY_CRC32C, table32, tables32By16, table32c, tables32cBy16, Event2, EventDisposer, WeriftError, colors, stateKey, state, debugFactory, debug, interfaceAddress, int2, PromiseQueue, FifoQueue, log, DEFAULT_CONNECT_TIMEOUT_MS, UdpTransport, TcpTransport, TlsTransport, StreamTransport, log2, RTCDataChannel, RTCDataChannelParameters, SignatureAlgorithm, HashAlgorithm, CipherSuite, CipherSuiteList, NamedCurveAlgorithm, NamedCurveAlgorithmList, CurveType, SignatureScheme, certificateTypes, signatures, SessionType, AbstractCipher, Asn1Tag, dumpBuffer2, getObjectSummary, decode22, encode22, types2, FragmentedHandshake, types3, uint16be, uint24be, buffer2, array22, uint8, string22, Extension, ExtensionList, ASN11Cert, ClientCertificateType, DistinguishedName, SignatureHashAlgorithm, ProtocolVersion, decode32, encode32, types4, DtlsRandom, decode4, encode4, types5, ClientHello, decode5, encode5, types6, MACHeader, DtlsPlaintext, createFragments, createPlaintext, AlertDesc, warn, err, Flight, Flight1, log3, Flight3, signTypes, keyTypes, kxTypes, KeyExchange, p256Keypair, p256PreMasterSecret, x25519Oid, x25519RawKeyLength, x25519AlgorithmIdentifier, emptyX25519RawKey, x25519PrivateKeyPrefix, x25519PublicKeyPrefix, err2, AEADCipher, cipherSuites, AEAD_AES_128_GCM, AEAD_AES_256_GCM, RSA_KEY_EXCHANGE, ECDHE_RSA_KEY_EXCHANGE, ECDHE_ECDSA_KEY_EXCHANGE, PSK_KEY_EXCHANGE, ECDHE_PSK_KEY_EXCHANGE, SrtpContext, ExtendedMasterSecret, decode6, encode6, types7, RenegotiationIndication, decode7, encode7, types8, UseSRTP, decode8, encode8, types9, Certificate, decode9, encode9, types10, ChangeCipherSpec, decode10, encode10, types11, CertificateVerify, decode11, encode11, types12, ClientKeyExchange, Finished, decode12, encode12, types13, ServerCertificateRequest, decode13, encode13, types14, ServerHello, decode14, encode14, ServerHelloDone, encode15, decode15, types15, ServerKeyExchange, MTU, ExtensionProfiles, seqNumOffset, timestampOffset, ssrcOffset, csrcOffset, csrcSize, RtpHeader, RtpPacket, DePacketizerBase, PacketizerBase, log4, AV1RtpPayload, AV1Obu, OBU_TYPES, OBU_TYPE_IDS, MAX_W_ELEMENTS, OBU_SEQUENCE_HEADER, OBU_TEMPORAL_DELIMITER, Av1Packetizer, PCMU_PAYLOAD_TYPE, PCMA_PAYLOAD_TYPE, G711_CLOCK_RATE, DEFAULT_FRAME_DURATION_MS, PcmuRtpPayload, PcmaRtpPayload, G711Packetizer, PcmuPacketizer, PcmaPacketizer, G722_PAYLOAD_TYPE, G722_CLOCK_RATE, G722_OCTET_RATE, DEFAULT_FRAME_DURATION_MS2, G722RtpPayload, G722Packetizer, H265_PAYLOAD_TYPE_AP, H265_PAYLOAD_TYPE_FU, H265_PAYLOAD_TYPE_PACI, H265_IRAP_NAL_TYPES, H265_NAL_TYPE, annexBStartCode, H265RtpPayload, H265AnnexBParser, H265Packetizer, H264RtpPayload, NalUnitType, annex_bNALUStartCode, stap_aHeaderSize, stap_aNALULengthSize, H264_MIN_NAL_LENGTH, H264Packetizer, MPEG4_GENERIC_ENCODING_NAME, AAC_HBR_SIZE_LENGTH, AAC_HBR_INDEX_LENGTH, AAC_HBR_INDEX_DELTA_LENGTH, AAC_HBR_AU_HEADER_BITS, FRAG_SIZE_PREFIX, AacHbrRtpPayload, AacHbrPacketizer, OPUS_CLOCK_RATE, OpusRtpPayload, OpusPacketizer, Vp8RtpPayload, VP8_PAYLOAD_DESCRIPTOR_LENGTH, VP8_PICTURE_ID_MASK, Vp8Packetizer, Vp9RtpPayload, Vp9Packetizer, TELEPHONE_EVENT_DEFAULT_PAYLOAD_TYPE, TELEPHONE_EVENT_DEFAULT_CLOCK_RATE, PAYLOAD_SIZE, TelephoneEventRtpPayload, TelephoneEventPacketizer, depacketizerCodecs, timer, RTCP_HEADER_SIZE, RtcpHeader, FullIntraRequest, PictureLossIndication, ReceiverEstimatedMaxBitrate, log5, RtcpPayloadSpecificFeedback, RtcpRrPacket, RtcpReceiverInfo, RtcpTransportLayerFeedbackType, GenericNack, log6, TransportWideCC, RunLengthChunk, StatusVectorChunk, RecvDelta, PacketChunk, PacketStatus, PacketResult, log7, RtcpTransportLayerFeedback, RtcpSourceDescriptionPacket, SourceDescriptionChunk, SourceDescriptionItem, RtcpSrPacket, RtcpSenderInfo, ntpTime2Sec, log8, RtcpPacketConverter, RTP_EXTENSION_URI, UINT32_MODULO, SLOT_EPSILON, RtpMediaTimeline, defaultScheduler, RtpMediaClock, RtpMediaPacer, log9, Red, RedHeader, RedEncoder, Max14Uint, RedHandler, ProtectionProfileAes128CmHmacSha1_80, ProtectionProfileAeadAes128Gcm, Profiles, keyLength, saltLength, SrtpAuthenticationError, minRtpHeaderSize, minRtcpPacketSize, CipherAesBase, CipherAesCtr, srtcpIndexSize, CipherAesGcm, srtcpIndexSize2, rtcpEncryptionFlag, Context, SrtpRolloverCounterOverflowError, SequenceNumberCycle, HalfSequenceNumberCycle, MaxRolloverCounter, packetIndex, guessRolloverCounter, SrtcpContext, maxSRTCPIndex, Session, SrtcpSession, SrtpContext2, SrtpSession, UINT32_MODULO2, RtpBuilder, log10, Flight5, handlers, decode16, encode16, types16, ServerHelloVerifyRequest, signatureAlgorithms, attributeTypes, encode17, types17, generateKeyPairAsync, CipherContext, log11, DtlsContext, TransportContext, decode17, encode18, types18, EllipticCurves, decode18, encode19, types19, Signature, decode19, encode20, types20, Alert, log12, err3, parsePacket, parsePlainText, decode20, types21, log13, err4, DtlsSocket, log14, DtlsClient, log15, flight2, log16, Flight4, log17, Flight6, handlers2, log18, DtlsServer, Candidate, UDP_TYPE_PREFERENCE, TCP_TYPE_PREFERENCE, ACTIVE_PASSIVE_DIRECTION_PREFERENCE, REFLEXIVE_DIRECTION_PREFERENCE, MdnsLookup, TransactionError, TransactionFailed, TransactionTimeout, TransactionCancelled, AddressFamilyMismatch, TurnRedirectError, PQueue, cancelable, COOKIE, FINGERPRINT_LENGTH, FINGERPRINT_XOR, HEADER_LENGTH, INTEGRITY_LENGTH, IPV4_PROTOCOL, IPV6_PROTOCOL, RETRY_MAX, RETRY_RTO, AttributeKeys, classes, methods, TCP_CHECK_RESPONSE_TIMEOUT_MS, cookieBuffer, packUnsigned, unpackUnsigned, packUnsignedShort, unpackUnsignedShort, packUnsigned64, unpackUnsigned64, packString, unpackString, packSoftware, packBytes, unpackBytes, packNone, unpackNone, ATTRIBUTES, AttributeRepository, ATTRIBUTES_BY_TYPE, ATTRIBUTES_BY_NAME, Message, setBodyLength, log19, CandidatePair, ICE_COMPLETED, ICE_FAILED, CONSENT_INTERVAL, CONSENT_FAILURES, CONSENT_TIMEOUT, CONSENT_RESPONSE_TIMEOUT, CONSENT_RESPONSE_TIMEOUT_MIN, CandidatePairState, defaultOptions, log20, Transaction, log21, StunProtocol, log22, BaseTcpProtocol, TcpActiveProtocol, TcpPassiveProtocol, log23, DEFAULT_CHANNEL_REFRESH_TIME, DEFAULT_ALLOCATION_LIFETIME, UDP_TRANSPORT, DEFAULT_MAX_ALLOCATE_REDIRECTS, StunOverTurnProtocol, TurnProtocol, logger, url2Address, log24, DEFAULT_STUN_SERVER, Connection, encodeTxUsername, decodeTxUsername, socketTypeOf, stripZoneId2, SCTP_PADDING_MULTIPLE, SCTP_COMMON_HEADER_SIZE, SCTP_CHUNK_HEADER_SIZE, SCTP_DATA_FIXED_HEADER_SIZE, SCTP_DATA_CHUNK_HEADER_SIZE, Chunk, BaseInitChunk, InitChunk, InitAckChunk, ReConfigChunk, ForwardTsnChunk, DataChunk, CookieEchoChunk, CookieAckChunk, BaseParamsChunk, AbortChunk, ErrorChunk, HeartbeatChunk, HeartbeatAckChunk, ReconfigChunk, SackChunk, ShutdownChunk, ShutdownAckChunk, ShutdownCompleteChunk, CHUNK_CLASSES, CHUNK_BY_TYPE, OutgoingSSNResetRequestParam, StreamAddOutgoingParam, reconfigResult, ReconfigResponseParam, RECONFIG_PARAM_BY_TYPES, log25, COOKIE_LENGTH, COOKIE_LIFETIME, MAX_STREAMS, DEFAULT_SCTP_MTU, SCTP_DATA_LAST_FRAG, SCTP_DATA_FIRST_FRAG, SCTP_DATA_UNORDERED, SCTP_MAX_ASSOCIATION_RETRANS, SCTP_MAX_INIT_RETRANS, SCTP_RTO_ALPHA, SCTP_RTO_BETA, SCTP_RTO_INITIAL, SCTP_RTO_MIN, SCTP_RTO_MAX, SCTP_TSN_MODULO, SCTP_SACK_DELAY_MS, SCTP_HEARTBEAT_INTERVAL, RECONFIG_MAX_STREAMS, SCTP_STATE_COOKIE, SCTP_SUPPORTED_CHUNK_EXT, SCTP_PRSCTP_SUPPORTED, SCTPConnectionStates, SCTP, InboundStream, RTCSctpCapabilities, useFIR, useNACK, usePLI, useREMB, useTWCC, RTCRtpCodecParameters, RTCRtpHeaderExtensionParameters, RTCRtcpParameters, RTCRtcpFeedback, RTCRtpRtxParameters, RTCRtpCodingParameters, RTCRtpSimulcastParameters, useH264, useVP8, useVP9, useAV1, useAV1X, useOPUS, usePCMU, usePCMA, useG722, supportedCodecs, supportedVideoCodecs, supportedAudioCodecs, DATA_CHANNEL_ACK, DATA_CHANNEL_OPEN, DATA_CHANNEL_RELIABLE, DATA_CHANNEL_PARTIAL_RELIABLE_REXMIT, DATA_CHANNEL_PARTIAL_RELIABLE_TIMED, DATA_CHANNEL_RELIABLE_UNORDERED, DATA_CHANNEL_PARTIAL_RELIABLE_REXMIT_UNORDERED, DATA_CHANNEL_PARTIAL_RELIABLE_TIMED_UNORDERED, WEBRTC_DCEP, WEBRTC_STRING, WEBRTC_BINARY, WEBRTC_STRING_EMPTY, WEBRTC_BINARY_EMPTY, DISCARD_HOST, DISCARD_PORT, DTLS_ROLE_SETUP, DTLS_SETUP_ROLE, FMTP_INT_PARAMETERS, SSRC_INFO_ATTRS, SRTP_PROFILE, SenderDirections, ReceiverDirection, RTCStatsReport, ridRouteKey, applicationStops, RTCRtpTransceiver, Inactive, Sendonly, Recvonly, Sendrecv, Directions, sourceCodecsByTrack, sourceCodecsCapturedByTrack, TrackBroadcastSource, MediaStreamTrack, MediaStream, log26, fingerprintHashAlgorithms, andDirection, milliTime, startupTimestampInMicroseconds, microTime, timestampSeconds, ntpTime, ntpTimeToEpochMs, compactNtp, createSelfSignedCertificate, MediaStreamTrackFactory, deepMerge, log27, RTCDtlsTransport, DtlsStates, RTCCertificate, RTCDtlsFingerprint, RTCDtlsParameters, deduplicateFingerprints, preferredFingerprintAlgorithms, selectPreferredFingerprintAlgorithm, IceTransport, createIceTransport, emptyCandidateFields, candidateTypes, tcpTypes, isToken, isUint, fqdnLabel, fqdn, isValid, toNumber, log28, RTCIceTransport, IceTransportStates, IceGathererStates, RTCIceGatherer, parsedFields, RTCIceCandidate, IceCandidate, RTCIceParameters, log29, DEFAULT_MAX_MESSAGE_SIZE, RTCSctpTransport, RTCSctpCapabilities2, BridgeDtls, SessionDescription, MediaDescription, GroupDescription, RTCSessionDescription, SsrcDescription, log30, LOST_SIZE, NackHandler, log31, ReceiverTWCC, StreamStatistics, log32, RTCRtpReceiver, feedbackKey, log33, KeyFrameRequestRoutingModes, ridOfRouteKey, RtpRouter, MLineReuseModes, findCodecByMimeType, defaultPeerConfig, log34, TransceiverManager, CumulativeResult, COUNTER_MAX, SCORE_MAX, SENT_INFO_MAX_AGE_MS, SENT_INFO_MAX_COUNT, SenderBandwidthEstimator, log35, RTP_HISTORY_SIZE, DEFAULT_PENDING_RTP_MAX_LENGTH, RTT_ALPHA, RTCRtpSender, RTCTrackEvent, BundleTopology, DescriptionValidation, IceRestartRequest, NegotiationNeeded, RemoteCandidates, RemoteMediaApplication, ownerOf, liveTransport, groupOf, log36, TransportActivation, ProposalResources, RETIRED_UFRAG_HISTORY, NegotiationTransaction, log37, SctpTransportManager, SDPManager, log38, SecureTransportManager, srtpProfiles, log39, RTCPeerConnection2, SignalingStates, ConnectionStates;
 var init_lib = __esm({
-  "../../node_modules/werift/lib/index.mjs"() {
+  "node_modules/werift/lib/index.mjs"() {
     import_multicast_dns = __toESM(require_multicast_dns(), 1);
     __defProp2 = Object.defineProperty;
     __export2 = (target3, all) => {
@@ -10635,7 +10635,7 @@ var init_lib = __esm({
           error62
         );
       };
-      watch = (cb, timeLimit) => new Promise((resolve9, reject) => {
+      watch = (cb, timeLimit) => new Promise((resolve10, reject) => {
         const timeout = timeLimit && setTimeout(() => {
           reject("Event watch timeout");
         }, timeLimit);
@@ -10644,22 +10644,22 @@ var init_lib = __esm({
           if (done) {
             if (timeout) clearTimeout(timeout);
             unSubscribe();
-            resolve9(args);
+            resolve10(args);
           }
         });
       });
-      asPromise = (timeLimit) => new Promise((resolve9, reject) => {
+      asPromise = (timeLimit) => new Promise((resolve10, reject) => {
         const timeout = timeLimit && setTimeout(() => {
           reject("Event asPromise timeout");
         }, timeLimit);
         this.once(
           (...args) => {
             if (timeout) clearTimeout(timeout);
-            resolve9(args);
+            resolve10(args);
           },
           () => {
             if (timeout) clearTimeout(timeout);
-            resolve9([]);
+            resolve10([]);
           },
           (err5) => {
             if (timeout) clearTimeout(timeout);
@@ -10961,7 +10961,7 @@ var init_lib = __esm({
         if (this.closed) {
           throw new Error("udp transport closed");
         }
-        await new Promise((resolve9, reject) => {
+        await new Promise((resolve10, reject) => {
           let settled = false;
           const settle2 = (error62) => {
             if (settled) return;
@@ -10969,7 +10969,7 @@ var init_lib = __esm({
             this.socket.off("listening", onListening);
             this.socket.off("error", onBindError);
             this.socket.off("close", onClose);
-            error62 ? reject(error62) : resolve9();
+            error62 ? reject(error62) : resolve10();
           };
           const onListening = () => {
             this.listening = true;
@@ -11167,7 +11167,7 @@ var init_lib = __esm({
         }
         const client = this.createClient();
         this.client = client;
-        this.connecting = new Promise((resolve9, reject) => {
+        this.connecting = new Promise((resolve10, reject) => {
           let settled = false;
           const settle2 = (error62) => {
             if (settled) return;
@@ -11176,7 +11176,7 @@ var init_lib = __esm({
             client.off(this.connectEvent, onConnect);
             client.off("error", onConnectError);
             this.rejectConnecting = void 0;
-            error62 ? reject(error62) : resolve9();
+            error62 ? reject(error62) : resolve10();
           };
           const onConnect = () => {
             settle2();
@@ -11223,13 +11223,13 @@ var init_lib = __esm({
       send = async (data2, addr) => {
         void addr;
         await this.connecting;
-        await new Promise((resolve9, reject) => {
+        await new Promise((resolve10, reject) => {
           this.client.write(data2, (err5) => {
             if (err5) {
               reject(err5);
               return;
             }
-            resolve9();
+            resolve10();
           });
         });
       };
@@ -18480,10 +18480,10 @@ var init_lib = __esm({
       }
     };
     cancelable = (ex) => {
-      let resolve9;
+      let resolve10;
       let reject;
       const p = new Promise((r, f) => {
-        resolve9 = r;
+        resolve10 = r;
         reject = f;
       });
       p.then(() => {
@@ -18494,9 +18494,9 @@ var init_lib = __esm({
         onCancel.complete();
       });
       const onCancel = new Event2();
-      ex(resolve9, reject, onCancel).catch(() => {
+      ex(resolve10, reject, onCancel).catch(() => {
       });
-      return { awaitable: p, resolve: resolve9, reject };
+      return { awaitable: p, resolve: resolve10, reject };
     };
     COOKIE = 554869826;
     FINGERPRINT_LENGTH = 8;
@@ -18989,21 +18989,21 @@ var init_lib = __esm({
           clearTimeout(this.waitTimer);
           this.waitTimer = void 0;
         }
-        const resolve9 = this.waitResolve;
+        const resolve10 = this.waitResolve;
         this.waitResolve = void 0;
-        resolve9?.();
+        resolve10?.();
       }
       wait(ms) {
-        return new Promise((resolve9) => {
+        return new Promise((resolve10) => {
           if (this.ended || this.signal?.aborted) {
-            resolve9();
+            resolve10();
             return;
           }
-          this.waitResolve = resolve9;
+          this.waitResolve = resolve10;
           this.waitTimer = setTimeout(() => {
             this.waitTimer = void 0;
             this.waitResolve = void 0;
-            resolve9();
+            resolve10();
           }, ms);
         });
       }
@@ -19284,13 +19284,13 @@ var init_lib = __esm({
       async sendFrame(data2, addr) {
         const entry = await this.getSocket(addr);
         try {
-          await new Promise((resolve9, reject) => {
+          await new Promise((resolve10, reject) => {
             entry.socket.write(encodeTcpFrame(data2), (error62) => {
               if (error62) {
                 reject(error62);
                 return;
               }
-              resolve9();
+              resolve10();
             });
           });
         } catch (error62) {
@@ -19373,7 +19373,7 @@ var init_lib = __esm({
         if (pending) {
           return await pending;
         }
-        const connecting = new Promise((resolve9, reject) => {
+        const connecting = new Promise((resolve10, reject) => {
           const socket = connect3({
             host: addr[0],
             port: addr[1],
@@ -19386,7 +19386,7 @@ var init_lib = __esm({
           };
           const onConnect = () => {
             socket.off("error", onError);
-            resolve9(entry);
+            resolve10(entry);
           };
           socket.once("error", onError);
           socket.once("connect", onConnect);
@@ -19435,8 +19435,8 @@ var init_lib = __esm({
       }
       async close() {
         await super.close();
-        await new Promise((resolve9) => {
-          this.server.close(() => resolve9());
+        await new Promise((resolve10) => {
+          this.server.close(() => resolve10());
         });
       }
     };
@@ -20091,8 +20091,8 @@ var init_lib = __esm({
     Connection = class {
       constructor(_iceControlling, options) {
         this._iceControlling = _iceControlling;
-        this.closedSignal = new Promise((resolve9) => {
-          this.signalClosed = resolve9;
+        this.closedSignal = new Promise((resolve10) => {
+          this.signalClosed = resolve10;
         });
         this.options = {
           ...defaultOptions,
@@ -21058,8 +21058,8 @@ var init_lib = __esm({
               serverReflexiveCandidate(protocol, stunServer).catch(
                 () => void 0
               ),
-              new Promise((resolve9) => {
-                timer2 = setTimeout(() => resolve9(void 0), timeout * 1e3);
+              new Promise((resolve10) => {
+                timer2 = setTimeout(() => resolve10(void 0), timeout * 1e3);
               })
             ]);
             clearTimeout(timer2);
@@ -21325,14 +21325,14 @@ var init_lib = __esm({
         return this.consentFresh;
       }
       abortableDelay(ms, signal) {
-        return new Promise((resolve9, reject) => {
+        return new Promise((resolve10, reject) => {
           if (signal.aborted) {
             reject(new DOMException("The operation was aborted", "AbortError"));
             return;
           }
           const timer2 = setTimeout(() => {
             signal.removeEventListener("abort", onAbort);
-            resolve9();
+            resolve10();
           }, ms);
           const onAbort = () => {
             clearTimeout(timer2);
@@ -23359,8 +23359,8 @@ var init_lib = __esm({
           this.outboundStreamSeq[streamId] = uint16Add(streamSeqNum, 1);
         }
         const lastChunk = chunks[chunks.length - 1];
-        const sent = lastChunk && !this.isStopped ? new Promise((resolve9) => {
-          this.sendWaiters.push({ chunk: lastChunk, resolve: resolve9 });
+        const sent = lastChunk && !this.isStopped ? new Promise((resolve10) => {
+          this.sendWaiters.push({ chunk: lastChunk, resolve: resolve10 });
         }) : void 0;
         await this.transmit();
         await sent;
@@ -29335,9 +29335,9 @@ var init_lib = __esm({
           this.settlePendingRtp(item);
         }
       }
-      enqueuePendingRtp(rtp, resolve9, reject) {
+      enqueuePendingRtp(rtp, resolve10, reject) {
         const packet = Buffer.isBuffer(rtp) ? RtpPacket.deSerialize(rtp) : rtp.clone();
-        this.pendingRtp.push({ packet, resolve: resolve9, reject });
+        this.pendingRtp.push({ packet, resolve: resolve10, reject });
         while (this.pendingRtp.length > this.pendingRtpMaxLength) {
           const dropped = this.pendingRtp.shift();
           if (dropped) {
@@ -29540,8 +29540,8 @@ var init_lib = __esm({
           await this.dispatchRtp(rtp);
           return;
         }
-        await new Promise((resolve9, reject) => {
-          this.enqueuePendingRtp(rtp, resolve9, reject);
+        await new Promise((resolve10, reject) => {
+          this.enqueuePendingRtp(rtp, resolve10, reject);
           void this.drainPendingRtp();
         });
       }
@@ -31851,7 +31851,7 @@ var init_lib = __esm({
       async close() {
         if (this.sctpTransport) {
           await this.sctpTransport.stop();
-          await new Promise((resolve9) => setImmediate(resolve9));
+          await new Promise((resolve10) => setImmediate(resolve10));
         }
         this.onDataChannel.allUnsubscribe();
       }
@@ -33818,11 +33818,11 @@ var init_lib = __esm({
         const previous = this.descriptionTail;
         let releaseDone;
         let releaseApplied;
-        const done = new Promise((resolve9) => {
-          releaseDone = resolve9;
+        const done = new Promise((resolve10) => {
+          releaseDone = resolve10;
         });
-        const applied = new Promise((resolve9) => {
-          releaseApplied = resolve9;
+        const applied = new Promise((resolve10) => {
+          releaseApplied = resolve10;
         });
         this.descriptionTail = afterApplied ? {
           done: Promise.all([previous.done, done]).then(() => void 0),
@@ -34394,7 +34394,7 @@ var init_lib = __esm({
             this.negotiationNeed.discardPendingOffer();
             this.negotiationNeed.recheck = true;
             this.setSignalingState("stable");
-            await new Promise((resolve9) => setImmediate(resolve9));
+            await new Promise((resolve10) => setImmediate(resolve10));
             this.assertOpenAfterYield();
           }
           if (remoteSdp.type === "offer" && this.signalingState === "have-remote-offer") {
@@ -34754,9 +34754,9 @@ var init_lib = __esm({
   }
 });
 
-// ../../node_modules/@xterm/headless/lib-headless/xterm-headless.js
+// node_modules/@xterm/headless/lib-headless/xterm-headless.js
 var require_xterm_headless = __commonJS({
-  "../../node_modules/@xterm/headless/lib-headless/xterm-headless.js"(exports) {
+  "node_modules/@xterm/headless/lib-headless/xterm-headless.js"(exports) {
     (() => {
       "use strict";
       var e = { 5639: (e2, t2, s2) => {
@@ -39800,9 +39800,9 @@ ${i3.join("\n")}
   }
 });
 
-// ../../node_modules/@xterm/addon-serialize/lib/addon-serialize.js
+// node_modules/@xterm/addon-serialize/lib/addon-serialize.js
 var require_addon_serialize = __commonJS({
-  "../../node_modules/@xterm/addon-serialize/lib/addon-serialize.js"(exports, module) {
+  "node_modules/@xterm/addon-serialize/lib/addon-serialize.js"(exports, module) {
     !(function(t, e) {
       "object" == typeof exports && "object" == typeof module ? module.exports = e() : "function" == typeof define && define.amd ? define([], e) : "object" == typeof exports ? exports.SerializeAddon = e() : t.SerializeAddon = e();
     })(globalThis, (() => (() => {
@@ -40165,18 +40165,18 @@ var require_addon_serialize = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/can-promise.js
+// node_modules/qrcode/lib/can-promise.js
 var require_can_promise = __commonJS({
-  "../../node_modules/qrcode/lib/can-promise.js"(exports, module) {
+  "node_modules/qrcode/lib/can-promise.js"(exports, module) {
     module.exports = function() {
       return typeof Promise === "function" && Promise.prototype && Promise.prototype.then;
     };
   }
 });
 
-// ../../node_modules/qrcode/lib/core/utils.js
+// node_modules/qrcode/lib/core/utils.js
 var require_utils = __commonJS({
-  "../../node_modules/qrcode/lib/core/utils.js"(exports) {
+  "node_modules/qrcode/lib/core/utils.js"(exports) {
     var toSJISFunction;
     var CODEWORDS_COUNT = [
       0,
@@ -40253,9 +40253,9 @@ var require_utils = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/error-correction-level.js
+// node_modules/qrcode/lib/core/error-correction-level.js
 var require_error_correction_level = __commonJS({
-  "../../node_modules/qrcode/lib/core/error-correction-level.js"(exports) {
+  "node_modules/qrcode/lib/core/error-correction-level.js"(exports) {
     exports.L = { bit: 1 };
     exports.M = { bit: 0 };
     exports.Q = { bit: 3 };
@@ -40298,9 +40298,9 @@ var require_error_correction_level = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/bit-buffer.js
+// node_modules/qrcode/lib/core/bit-buffer.js
 var require_bit_buffer = __commonJS({
-  "../../node_modules/qrcode/lib/core/bit-buffer.js"(exports, module) {
+  "node_modules/qrcode/lib/core/bit-buffer.js"(exports, module) {
     function BitBuffer() {
       this.buffer = [];
       this.length = 0;
@@ -40333,9 +40333,9 @@ var require_bit_buffer = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/bit-matrix.js
+// node_modules/qrcode/lib/core/bit-matrix.js
 var require_bit_matrix = __commonJS({
-  "../../node_modules/qrcode/lib/core/bit-matrix.js"(exports, module) {
+  "node_modules/qrcode/lib/core/bit-matrix.js"(exports, module) {
     function BitMatrix(size2) {
       if (!size2 || size2 < 1) {
         throw new Error("BitMatrix size must be defined and greater than 0");
@@ -40362,9 +40362,9 @@ var require_bit_matrix = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/alignment-pattern.js
+// node_modules/qrcode/lib/core/alignment-pattern.js
 var require_alignment_pattern = __commonJS({
-  "../../node_modules/qrcode/lib/core/alignment-pattern.js"(exports) {
+  "node_modules/qrcode/lib/core/alignment-pattern.js"(exports) {
     var getSymbolSize = require_utils().getSymbolSize;
     exports.getRowColCoords = function getRowColCoords(version2) {
       if (version2 === 1) return [];
@@ -40397,9 +40397,9 @@ var require_alignment_pattern = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/finder-pattern.js
+// node_modules/qrcode/lib/core/finder-pattern.js
 var require_finder_pattern = __commonJS({
-  "../../node_modules/qrcode/lib/core/finder-pattern.js"(exports) {
+  "node_modules/qrcode/lib/core/finder-pattern.js"(exports) {
     var getSymbolSize = require_utils().getSymbolSize;
     var FINDER_PATTERN_SIZE = 7;
     exports.getPositions = function getPositions(version2) {
@@ -40416,9 +40416,9 @@ var require_finder_pattern = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/mask-pattern.js
+// node_modules/qrcode/lib/core/mask-pattern.js
 var require_mask_pattern = __commonJS({
-  "../../node_modules/qrcode/lib/core/mask-pattern.js"(exports) {
+  "node_modules/qrcode/lib/core/mask-pattern.js"(exports) {
     exports.Patterns = {
       PATTERN000: 0,
       PATTERN001: 1,
@@ -40558,9 +40558,9 @@ var require_mask_pattern = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/error-correction-code.js
+// node_modules/qrcode/lib/core/error-correction-code.js
 var require_error_correction_code = __commonJS({
-  "../../node_modules/qrcode/lib/core/error-correction-code.js"(exports) {
+  "node_modules/qrcode/lib/core/error-correction-code.js"(exports) {
     var ECLevel = require_error_correction_level();
     var EC_BLOCKS_TABLE = [
       // L  M  Q  H
@@ -40919,9 +40919,9 @@ var require_error_correction_code = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/galois-field.js
+// node_modules/qrcode/lib/core/galois-field.js
 var require_galois_field = __commonJS({
-  "../../node_modules/qrcode/lib/core/galois-field.js"(exports) {
+  "node_modules/qrcode/lib/core/galois-field.js"(exports) {
     var EXP_TABLE = new Uint8Array(512);
     var LOG_TABLE = new Uint8Array(256);
     (function initTables() {
@@ -40952,9 +40952,9 @@ var require_galois_field = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/polynomial.js
+// node_modules/qrcode/lib/core/polynomial.js
 var require_polynomial = __commonJS({
-  "../../node_modules/qrcode/lib/core/polynomial.js"(exports) {
+  "node_modules/qrcode/lib/core/polynomial.js"(exports) {
     var GF = require_galois_field();
     exports.mul = function mul(p1, p2) {
       const coeff = new Uint8Array(p1.length + p2.length - 1);
@@ -40988,9 +40988,9 @@ var require_polynomial = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/reed-solomon-encoder.js
+// node_modules/qrcode/lib/core/reed-solomon-encoder.js
 var require_reed_solomon_encoder = __commonJS({
-  "../../node_modules/qrcode/lib/core/reed-solomon-encoder.js"(exports, module) {
+  "node_modules/qrcode/lib/core/reed-solomon-encoder.js"(exports, module) {
     var Polynomial = require_polynomial();
     function ReedSolomonEncoder(degree) {
       this.genPoly = void 0;
@@ -41020,18 +41020,18 @@ var require_reed_solomon_encoder = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/version-check.js
+// node_modules/qrcode/lib/core/version-check.js
 var require_version_check = __commonJS({
-  "../../node_modules/qrcode/lib/core/version-check.js"(exports) {
+  "node_modules/qrcode/lib/core/version-check.js"(exports) {
     exports.isValid = function isValid2(version2) {
       return !isNaN(version2) && version2 >= 1 && version2 <= 40;
     };
   }
 });
 
-// ../../node_modules/qrcode/lib/core/regex.js
+// node_modules/qrcode/lib/core/regex.js
 var require_regex = __commonJS({
-  "../../node_modules/qrcode/lib/core/regex.js"(exports) {
+  "node_modules/qrcode/lib/core/regex.js"(exports) {
     var numeric = "[0-9]+";
     var alphanumeric = "[A-Z $%*+\\-./:]+";
     var kanji = "(?:[u3000-u303F]|[u3040-u309F]|[u30A0-u30FF]|[uFF00-uFFEF]|[u4E00-u9FAF]|[u2605-u2606]|[u2190-u2195]|u203B|[u2010u2015u2018u2019u2025u2026u201Cu201Du2225u2260]|[u0391-u0451]|[u00A7u00A8u00B1u00B4u00D7u00F7])+";
@@ -41057,9 +41057,9 @@ var require_regex = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/mode.js
+// node_modules/qrcode/lib/core/mode.js
 var require_mode = __commonJS({
-  "../../node_modules/qrcode/lib/core/mode.js"(exports) {
+  "node_modules/qrcode/lib/core/mode.js"(exports) {
     var VersionCheck = require_version_check();
     var Regex = require_regex();
     exports.NUMERIC = {
@@ -41138,9 +41138,9 @@ var require_mode = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/version.js
+// node_modules/qrcode/lib/core/version.js
 var require_version = __commonJS({
-  "../../node_modules/qrcode/lib/core/version.js"(exports) {
+  "node_modules/qrcode/lib/core/version.js"(exports) {
     var Utils = require_utils();
     var ECCode = require_error_correction_code();
     var ECLevel = require_error_correction_level();
@@ -41233,9 +41233,9 @@ var require_version = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/format-info.js
+// node_modules/qrcode/lib/core/format-info.js
 var require_format_info = __commonJS({
-  "../../node_modules/qrcode/lib/core/format-info.js"(exports) {
+  "node_modules/qrcode/lib/core/format-info.js"(exports) {
     var Utils = require_utils();
     var G15 = 1 << 10 | 1 << 8 | 1 << 5 | 1 << 4 | 1 << 2 | 1 << 1 | 1 << 0;
     var G15_MASK = 1 << 14 | 1 << 12 | 1 << 10 | 1 << 4 | 1 << 1;
@@ -41251,9 +41251,9 @@ var require_format_info = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/numeric-data.js
+// node_modules/qrcode/lib/core/numeric-data.js
 var require_numeric_data = __commonJS({
-  "../../node_modules/qrcode/lib/core/numeric-data.js"(exports, module) {
+  "node_modules/qrcode/lib/core/numeric-data.js"(exports, module) {
     var Mode = require_mode();
     function NumericData(data2) {
       this.mode = Mode.NUMERIC;
@@ -41286,9 +41286,9 @@ var require_numeric_data = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/alphanumeric-data.js
+// node_modules/qrcode/lib/core/alphanumeric-data.js
 var require_alphanumeric_data = __commonJS({
-  "../../node_modules/qrcode/lib/core/alphanumeric-data.js"(exports, module) {
+  "node_modules/qrcode/lib/core/alphanumeric-data.js"(exports, module) {
     var Mode = require_mode();
     var ALPHA_NUM_CHARS = [
       "0",
@@ -41365,9 +41365,9 @@ var require_alphanumeric_data = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/byte-data.js
+// node_modules/qrcode/lib/core/byte-data.js
 var require_byte_data = __commonJS({
-  "../../node_modules/qrcode/lib/core/byte-data.js"(exports, module) {
+  "node_modules/qrcode/lib/core/byte-data.js"(exports, module) {
     var Mode = require_mode();
     function ByteData(data2) {
       this.mode = Mode.BYTE;
@@ -41395,9 +41395,9 @@ var require_byte_data = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/kanji-data.js
+// node_modules/qrcode/lib/core/kanji-data.js
 var require_kanji_data = __commonJS({
-  "../../node_modules/qrcode/lib/core/kanji-data.js"(exports, module) {
+  "node_modules/qrcode/lib/core/kanji-data.js"(exports, module) {
     var Mode = require_mode();
     var Utils = require_utils();
     function KanjiData(data2) {
@@ -41434,9 +41434,9 @@ var require_kanji_data = __commonJS({
   }
 });
 
-// ../../node_modules/dijkstrajs/dijkstra.js
+// node_modules/dijkstrajs/dijkstra.js
 var require_dijkstra = __commonJS({
-  "../../node_modules/dijkstrajs/dijkstra.js"(exports, module) {
+  "node_modules/dijkstrajs/dijkstra.js"(exports, module) {
     "use strict";
     var dijkstra = {
       single_source_shortest_paths: function(graph, s, d) {
@@ -41535,9 +41535,9 @@ var require_dijkstra = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/segments.js
+// node_modules/qrcode/lib/core/segments.js
 var require_segments = __commonJS({
-  "../../node_modules/qrcode/lib/core/segments.js"(exports) {
+  "node_modules/qrcode/lib/core/segments.js"(exports) {
     var Mode = require_mode();
     var NumericData = require_numeric_data();
     var AlphanumericData = require_alphanumeric_data();
@@ -41721,9 +41721,9 @@ var require_segments = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/core/qrcode.js
+// node_modules/qrcode/lib/core/qrcode.js
 var require_qrcode = __commonJS({
-  "../../node_modules/qrcode/lib/core/qrcode.js"(exports) {
+  "node_modules/qrcode/lib/core/qrcode.js"(exports) {
     var Utils = require_utils();
     var ECLevel = require_error_correction_level();
     var BitBuffer = require_bit_buffer();
@@ -41982,9 +41982,9 @@ var require_qrcode = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/chunkstream.js
+// node_modules/pngjs/lib/chunkstream.js
 var require_chunkstream = __commonJS({
-  "../../node_modules/pngjs/lib/chunkstream.js"(exports, module) {
+  "node_modules/pngjs/lib/chunkstream.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -42120,9 +42120,9 @@ var require_chunkstream = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/interlace.js
+// node_modules/pngjs/lib/interlace.js
 var require_interlace = __commonJS({
-  "../../node_modules/pngjs/lib/interlace.js"(exports) {
+  "node_modules/pngjs/lib/interlace.js"(exports) {
     "use strict";
     var imagePasses = [
       {
@@ -42203,9 +42203,9 @@ var require_interlace = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/paeth-predictor.js
+// node_modules/pngjs/lib/paeth-predictor.js
 var require_paeth_predictor = __commonJS({
-  "../../node_modules/pngjs/lib/paeth-predictor.js"(exports, module) {
+  "node_modules/pngjs/lib/paeth-predictor.js"(exports, module) {
     "use strict";
     module.exports = function paethPredictor(left, above, upLeft) {
       let paeth = left + above - upLeft;
@@ -42223,9 +42223,9 @@ var require_paeth_predictor = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/filter-parse.js
+// node_modules/pngjs/lib/filter-parse.js
 var require_filter_parse = __commonJS({
-  "../../node_modules/pngjs/lib/filter-parse.js"(exports, module) {
+  "node_modules/pngjs/lib/filter-parse.js"(exports, module) {
     "use strict";
     var interlaceUtils = require_interlace();
     var paethPredictor = require_paeth_predictor();
@@ -42364,9 +42364,9 @@ var require_filter_parse = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/filter-parse-async.js
+// node_modules/pngjs/lib/filter-parse-async.js
 var require_filter_parse_async = __commonJS({
-  "../../node_modules/pngjs/lib/filter-parse-async.js"(exports, module) {
+  "node_modules/pngjs/lib/filter-parse-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var ChunkStream = require_chunkstream();
@@ -42390,9 +42390,9 @@ var require_filter_parse_async = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/constants.js
+// node_modules/pngjs/lib/constants.js
 var require_constants2 = __commonJS({
-  "../../node_modules/pngjs/lib/constants.js"(exports, module) {
+  "node_modules/pngjs/lib/constants.js"(exports, module) {
     "use strict";
     module.exports = {
       PNG_SIGNATURE: [137, 80, 78, 71, 13, 10, 26, 10],
@@ -42425,9 +42425,9 @@ var require_constants2 = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/crc.js
+// node_modules/pngjs/lib/crc.js
 var require_crc = __commonJS({
-  "../../node_modules/pngjs/lib/crc.js"(exports, module) {
+  "node_modules/pngjs/lib/crc.js"(exports, module) {
     "use strict";
     var crcTable = [];
     (function() {
@@ -42465,9 +42465,9 @@ var require_crc = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/parser.js
+// node_modules/pngjs/lib/parser.js
 var require_parser = __commonJS({
-  "../../node_modules/pngjs/lib/parser.js"(exports, module) {
+  "node_modules/pngjs/lib/parser.js"(exports, module) {
     "use strict";
     var constants7 = require_constants2();
     var CrcCalculator = require_crc();
@@ -42686,9 +42686,9 @@ var require_parser = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/bitmapper.js
+// node_modules/pngjs/lib/bitmapper.js
 var require_bitmapper = __commonJS({
-  "../../node_modules/pngjs/lib/bitmapper.js"(exports) {
+  "node_modules/pngjs/lib/bitmapper.js"(exports) {
     "use strict";
     var interlaceUtils = require_interlace();
     var pixelBppMapper = [
@@ -42934,9 +42934,9 @@ var require_bitmapper = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/format-normaliser.js
+// node_modules/pngjs/lib/format-normaliser.js
 var require_format_normaliser = __commonJS({
-  "../../node_modules/pngjs/lib/format-normaliser.js"(exports, module) {
+  "node_modules/pngjs/lib/format-normaliser.js"(exports, module) {
     "use strict";
     function dePalette(indata, outdata, width, height, palette) {
       let pxPos = 0;
@@ -43015,9 +43015,9 @@ var require_format_normaliser = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/parser-async.js
+// node_modules/pngjs/lib/parser-async.js
 var require_parser_async = __commonJS({
-  "../../node_modules/pngjs/lib/parser-async.js"(exports, module) {
+  "node_modules/pngjs/lib/parser-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var zlib = __require("zlib");
@@ -43141,9 +43141,9 @@ var require_parser_async = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/bitpacker.js
+// node_modules/pngjs/lib/bitpacker.js
 var require_bitpacker = __commonJS({
-  "../../node_modules/pngjs/lib/bitpacker.js"(exports, module) {
+  "node_modules/pngjs/lib/bitpacker.js"(exports, module) {
     "use strict";
     var constants7 = require_constants2();
     module.exports = function(dataIn, width, height, options) {
@@ -43291,9 +43291,9 @@ var require_bitpacker = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/filter-pack.js
+// node_modules/pngjs/lib/filter-pack.js
 var require_filter_pack = __commonJS({
-  "../../node_modules/pngjs/lib/filter-pack.js"(exports, module) {
+  "node_modules/pngjs/lib/filter-pack.js"(exports, module) {
     "use strict";
     var paethPredictor = require_paeth_predictor();
     function filterNone(pxData, pxPos, byteWidth, rawData, rawPos) {
@@ -43433,9 +43433,9 @@ var require_filter_pack = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/packer.js
+// node_modules/pngjs/lib/packer.js
 var require_packer = __commonJS({
-  "../../node_modules/pngjs/lib/packer.js"(exports, module) {
+  "node_modules/pngjs/lib/packer.js"(exports, module) {
     "use strict";
     var constants7 = require_constants2();
     var CrcStream = require_crc();
@@ -43533,9 +43533,9 @@ var require_packer = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/packer-async.js
+// node_modules/pngjs/lib/packer-async.js
 var require_packer_async = __commonJS({
-  "../../node_modules/pngjs/lib/packer-async.js"(exports, module) {
+  "node_modules/pngjs/lib/packer-async.js"(exports, module) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -43575,9 +43575,9 @@ var require_packer_async = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/sync-inflate.js
+// node_modules/pngjs/lib/sync-inflate.js
 var require_sync_inflate = __commonJS({
-  "../../node_modules/pngjs/lib/sync-inflate.js"(exports, module) {
+  "node_modules/pngjs/lib/sync-inflate.js"(exports, module) {
     "use strict";
     var assert2 = __require("assert").ok;
     var zlib = __require("zlib");
@@ -43712,9 +43712,9 @@ var require_sync_inflate = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/sync-reader.js
+// node_modules/pngjs/lib/sync-reader.js
 var require_sync_reader = __commonJS({
-  "../../node_modules/pngjs/lib/sync-reader.js"(exports, module) {
+  "node_modules/pngjs/lib/sync-reader.js"(exports, module) {
     "use strict";
     var SyncReader = module.exports = function(buffer3) {
       this._buffer = buffer3;
@@ -43750,9 +43750,9 @@ var require_sync_reader = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/filter-parse-sync.js
+// node_modules/pngjs/lib/filter-parse-sync.js
 var require_filter_parse_sync = __commonJS({
-  "../../node_modules/pngjs/lib/filter-parse-sync.js"(exports) {
+  "node_modules/pngjs/lib/filter-parse-sync.js"(exports) {
     "use strict";
     var SyncReader = require_sync_reader();
     var Filter = require_filter_parse();
@@ -43774,9 +43774,9 @@ var require_filter_parse_sync = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/parser-sync.js
+// node_modules/pngjs/lib/parser-sync.js
 var require_parser_sync = __commonJS({
-  "../../node_modules/pngjs/lib/parser-sync.js"(exports, module) {
+  "node_modules/pngjs/lib/parser-sync.js"(exports, module) {
     "use strict";
     var hasSyncZlib = true;
     var zlib = __require("zlib");
@@ -43865,9 +43865,9 @@ var require_parser_sync = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/packer-sync.js
+// node_modules/pngjs/lib/packer-sync.js
 var require_packer_sync = __commonJS({
-  "../../node_modules/pngjs/lib/packer-sync.js"(exports, module) {
+  "node_modules/pngjs/lib/packer-sync.js"(exports, module) {
     "use strict";
     var hasSyncZlib = true;
     var zlib = __require("zlib");
@@ -43910,9 +43910,9 @@ var require_packer_sync = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/png-sync.js
+// node_modules/pngjs/lib/png-sync.js
 var require_png_sync = __commonJS({
-  "../../node_modules/pngjs/lib/png-sync.js"(exports) {
+  "node_modules/pngjs/lib/png-sync.js"(exports) {
     "use strict";
     var parse5 = require_parser_sync();
     var pack = require_packer_sync();
@@ -43925,9 +43925,9 @@ var require_png_sync = __commonJS({
   }
 });
 
-// ../../node_modules/pngjs/lib/png.js
+// node_modules/pngjs/lib/png.js
 var require_png = __commonJS({
-  "../../node_modules/pngjs/lib/png.js"(exports) {
+  "node_modules/pngjs/lib/png.js"(exports) {
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
@@ -44062,9 +44062,9 @@ var require_png = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/utils.js
+// node_modules/qrcode/lib/renderer/utils.js
 var require_utils2 = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/utils.js"(exports) {
+  "node_modules/qrcode/lib/renderer/utils.js"(exports) {
     function hex2rgba(hex3) {
       if (typeof hex3 === "number") {
         hex3 = hex3.toString();
@@ -44142,9 +44142,9 @@ var require_utils2 = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/png.js
+// node_modules/qrcode/lib/renderer/png.js
 var require_png2 = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/png.js"(exports) {
+  "node_modules/qrcode/lib/renderer/png.js"(exports) {
     var fs4 = __require("fs");
     var PNG = require_png().PNG;
     var Utils = require_utils2();
@@ -44209,9 +44209,9 @@ var require_png2 = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/utf8.js
+// node_modules/qrcode/lib/renderer/utf8.js
 var require_utf8 = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/utf8.js"(exports) {
+  "node_modules/qrcode/lib/renderer/utf8.js"(exports) {
     var Utils = require_utils2();
     var BLOCK_CHAR = {
       WW: " ",
@@ -44271,9 +44271,9 @@ var require_utf8 = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/terminal/terminal.js
+// node_modules/qrcode/lib/renderer/terminal/terminal.js
 var require_terminal = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/terminal/terminal.js"(exports) {
+  "node_modules/qrcode/lib/renderer/terminal/terminal.js"(exports) {
     exports.render = function(qrData, options, cb) {
       const size2 = qrData.modules.size;
       const data2 = qrData.modules.data;
@@ -44299,9 +44299,9 @@ var require_terminal = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/terminal/terminal-small.js
+// node_modules/qrcode/lib/renderer/terminal/terminal-small.js
 var require_terminal_small = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/terminal/terminal-small.js"(exports) {
+  "node_modules/qrcode/lib/renderer/terminal/terminal-small.js"(exports) {
     var backgroundWhite = "\x1B[47m";
     var backgroundBlack = "\x1B[40m";
     var foregroundWhite = "\x1B[37m";
@@ -44358,9 +44358,9 @@ var require_terminal_small = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/terminal.js
+// node_modules/qrcode/lib/renderer/terminal.js
 var require_terminal2 = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/terminal.js"(exports) {
+  "node_modules/qrcode/lib/renderer/terminal.js"(exports) {
     var big = require_terminal();
     var small = require_terminal_small();
     exports.render = function(qrData, options, cb) {
@@ -44372,9 +44372,9 @@ var require_terminal2 = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/svg-tag.js
+// node_modules/qrcode/lib/renderer/svg-tag.js
 var require_svg_tag = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/svg-tag.js"(exports) {
+  "node_modules/qrcode/lib/renderer/svg-tag.js"(exports) {
     var Utils = require_utils2();
     function getColorAttrib(color, attrib) {
       const alpha = color.a / 255;
@@ -44430,9 +44430,9 @@ var require_svg_tag = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/svg.js
+// node_modules/qrcode/lib/renderer/svg.js
 var require_svg = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/svg.js"(exports) {
+  "node_modules/qrcode/lib/renderer/svg.js"(exports) {
     var svgTagRenderer = require_svg_tag();
     exports.render = svgTagRenderer.render;
     exports.renderToFile = function renderToFile(path, qrData, options, cb) {
@@ -44448,9 +44448,9 @@ var require_svg = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/renderer/canvas.js
+// node_modules/qrcode/lib/renderer/canvas.js
 var require_canvas = __commonJS({
-  "../../node_modules/qrcode/lib/renderer/canvas.js"(exports) {
+  "node_modules/qrcode/lib/renderer/canvas.js"(exports) {
     var Utils = require_utils2();
     function clearCanvas(ctx, canvas, size2) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -44501,9 +44501,9 @@ var require_canvas = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/browser.js
+// node_modules/qrcode/lib/browser.js
 var require_browser = __commonJS({
-  "../../node_modules/qrcode/lib/browser.js"(exports) {
+  "node_modules/qrcode/lib/browser.js"(exports) {
     var canPromise = require_can_promise();
     var QRCode = require_qrcode();
     var CanvasRenderer = require_canvas();
@@ -44546,10 +44546,10 @@ var require_browser = __commonJS({
           text = canvas;
           canvas = void 0;
         }
-        return new Promise(function(resolve9, reject) {
+        return new Promise(function(resolve10, reject) {
           try {
             const data2 = QRCode.create(text, opts);
-            resolve9(renderFunc(data2, canvas, opts));
+            resolve10(renderFunc(data2, canvas, opts));
           } catch (e) {
             reject(e);
           }
@@ -44571,9 +44571,9 @@ var require_browser = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/server.js
+// node_modules/qrcode/lib/server.js
 var require_server = __commonJS({
-  "../../node_modules/qrcode/lib/server.js"(exports) {
+  "node_modules/qrcode/lib/server.js"(exports) {
     var canPromise = require_can_promise();
     var QRCode = require_qrcode();
     var PngRenderer = require_png2();
@@ -44630,11 +44630,11 @@ var require_server = __commonJS({
     }
     function render(renderFunc, text, params) {
       if (!params.cb) {
-        return new Promise(function(resolve9, reject) {
+        return new Promise(function(resolve10, reject) {
           try {
             const data2 = QRCode.create(text, params.opts);
             return renderFunc(data2, params.opts, function(err5, data3) {
-              return err5 ? reject(err5) : resolve9(data3);
+              return err5 ? reject(err5) : resolve10(data3);
             });
           } catch (e) {
             reject(e);
@@ -44691,17 +44691,17 @@ var require_server = __commonJS({
   }
 });
 
-// ../../node_modules/qrcode/lib/index.js
+// node_modules/qrcode/lib/index.js
 var require_lib = __commonJS({
-  "../../node_modules/qrcode/lib/index.js"(exports, module) {
+  "node_modules/qrcode/lib/index.js"(exports, module) {
     module.exports = require_server();
   }
 });
 
-// src/index.ts
+// packages/plugin/src/index.ts
 import * as DshConnection from "@deepseek-ai/dsh-client-connection";
 
-// ../../node_modules/zod/v4/classic/external.js
+// node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -44964,7 +44964,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// ../../node_modules/zod/v4/core/index.js
+// node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -45281,7 +45281,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// ../../node_modules/zod/v4/core/util.js
+// node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -46137,7 +46137,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// ../../node_modules/zod/v4/core/core.js
+// node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -46259,7 +46259,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// ../../node_modules/zod/v4/core/errors.js
+// node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -46451,7 +46451,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// ../../node_modules/zod/v4/core/parse.js
+// node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -46611,7 +46611,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// ../../node_modules/zod/v4/core/regexes.js
+// node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -46783,7 +46783,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// ../../node_modules/zod/v4/core/checks.js
+// node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -47259,7 +47259,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// ../../node_modules/zod/v4/core/doc.js
+// node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -47300,14 +47300,14 @@ ${content.join("\n")}
   }
 };
 
-// ../../node_modules/zod/v4/core/versions.js
+// node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// ../../node_modules/zod/v4/core/schemas.js
+// node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -49749,7 +49749,7 @@ function handleRefineResult(result, payload, input4, inst) {
   }
 }
 
-// ../../node_modules/zod/v4/core/memoizer.js
+// node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -49768,7 +49768,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve9) {
+function isRecursive(inst, stack, resolve10) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -49778,7 +49778,7 @@ function isRecursive(inst, stack, resolve9) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve9);
+      const answer = isRecursive(child, stack, resolve10);
       if (answer > result)
         result = answer;
     }
@@ -49789,7 +49789,7 @@ function isRecursive(inst, stack, resolve9) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve9) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve10) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -49853,7 +49853,7 @@ function isRecursive(inst, stack, resolve9) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve9 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve10 ? inst._zod.innerType : void 0);
       merge3(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -50026,7 +50026,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// ../../node_modules/zod/v4/locales/index.js
+// node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -50094,7 +50094,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// ../../node_modules/zod/v4/locales/ar.js
+// node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -50206,7 +50206,7 @@ function ar_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/az.js
+// node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -50317,7 +50317,7 @@ function az_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/be.js
+// node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -50486,7 +50486,7 @@ function be_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/bg.js
+// node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -50612,7 +50612,7 @@ function bg_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/bn.js
+// node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -50726,7 +50726,7 @@ function bn_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ca.js
+// node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -50840,7 +50840,7 @@ function ca_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ckb.js
+// node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -50973,7 +50973,7 @@ function ckb_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/cs.js
+// node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -51090,7 +51090,7 @@ function cs_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/da.js
+// node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -51211,7 +51211,7 @@ function da_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/de.js
+// node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -51325,7 +51325,7 @@ function de_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/el.js
+// node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -51438,7 +51438,7 @@ function el_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/en.js
+// node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -51563,7 +51563,7 @@ function en_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/eo.js
+// node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -51678,7 +51678,7 @@ function eo_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/es.js
+// node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -51815,7 +51815,7 @@ function es_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/fa.js
+// node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -51935,7 +51935,7 @@ function fa_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/fi.js
+// node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -52053,7 +52053,7 @@ function fi_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/fr.js
+// node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -52183,7 +52183,7 @@ function fr_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/fr-CA.js
+// node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -52296,7 +52296,7 @@ function fr_CA_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/gu.js
+// node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -52410,7 +52410,7 @@ function gu_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/he.js
+// node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -52612,7 +52612,7 @@ function he_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/hi.js
+// node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -52724,7 +52724,7 @@ function hi_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/hr.js
+// node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -52851,7 +52851,7 @@ function hr_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/hu.js
+// node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -52965,7 +52965,7 @@ function hu_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/hy.js
+// node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -53124,7 +53124,7 @@ function hy_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/id.js
+// node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -53236,7 +53236,7 @@ function id_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/is.js
+// node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -53351,7 +53351,7 @@ function is_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/it.js
+// node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -53465,7 +53465,7 @@ function it_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ja.js
+// node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -53578,7 +53578,7 @@ function ja_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ka.js
+// node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -53696,7 +53696,7 @@ function ka_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/km.js
+// node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -53812,12 +53812,12 @@ function km_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/kh.js
+// node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// ../../node_modules/zod/v4/locales/kn.js
+// node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -53933,7 +53933,7 @@ function kn_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ko.js
+// node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -54050,7 +54050,7 @@ function ko_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/lt.js
+// node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -54258,7 +54258,7 @@ function lt_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/mk.js
+// node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -54373,7 +54373,7 @@ function mk_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ms.js
+// node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -54486,7 +54486,7 @@ function ms_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ne.js
+// node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -54598,7 +54598,7 @@ function ne_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/nl.js
+// node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -54714,7 +54714,7 @@ function nl_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/nn.js
+// node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -54828,7 +54828,7 @@ function nn_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/no.js
+// node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -54942,7 +54942,7 @@ function no_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ota.js
+// node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -55057,7 +55057,7 @@ function ota_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ps.js
+// node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -55177,7 +55177,7 @@ function ps_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/pl.js
+// node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -55292,7 +55292,7 @@ function pl_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/pt.js
+// node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -55436,7 +55436,7 @@ function pt_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/pt-BR.js
+// node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -55581,7 +55581,7 @@ function pt_BR_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ro.js
+// node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -55704,7 +55704,7 @@ function ro_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ru.js
+// node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -55873,7 +55873,7 @@ function ru_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/sk.js
+// node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -55990,7 +55990,7 @@ function sk_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/sl.js
+// node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -56105,7 +56105,7 @@ function sl_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/sv.js
+// node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -56221,7 +56221,7 @@ function sv_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ta.js
+// node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -56337,7 +56337,7 @@ function ta_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/tg.js
+// node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -56454,7 +56454,7 @@ function tg_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/th.js
+// node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -56570,7 +56570,7 @@ function th_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/tk.js
+// node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -56678,7 +56678,7 @@ function tk_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/tr.js
+// node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -56789,7 +56789,7 @@ function tr_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/uk.js
+// node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -56903,12 +56903,12 @@ function uk_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/ua.js
+// node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// ../../node_modules/zod/v4/locales/ur.js
+// node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -57024,7 +57024,7 @@ function ur_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/uz.js
+// node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -57138,7 +57138,7 @@ function uz_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/vi.js
+// node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -57252,7 +57252,7 @@ function vi_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/zh-CN.js
+// node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -57367,7 +57367,7 @@ function zh_CN_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/zh-TW.js
+// node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -57480,7 +57480,7 @@ function zh_TW_default() {
   };
 }
 
-// ../../node_modules/zod/v4/locales/yo.js
+// node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -57593,7 +57593,7 @@ function yo_default() {
   };
 }
 
-// ../../node_modules/zod/v4/core/registries.js
+// node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -57643,7 +57643,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// ../../node_modules/zod/v4/core/compile.js
+// node_modules/zod/v4/core/compile.js
 var INVALID = Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -59253,7 +59253,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// ../../node_modules/zod/v4/core/api.js
+// node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -60312,7 +60312,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// ../../node_modules/zod/v4/core/to-json-schema.js
+// node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target3, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -60842,7 +60842,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// ../../node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -61590,7 +61590,7 @@ function toJSONSchema(input4, params) {
   return finalize(ctx, input4);
 }
 
-// ../../node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -61668,10 +61668,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// ../../node_modules/zod/v4/core/json-schema.js
+// node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// ../../node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -61852,7 +61852,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// ../../node_modules/zod/v4/classic/checks.js
+// node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -61887,7 +61887,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// ../../node_modules/zod/v4/classic/errors.js
+// node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -61933,7 +61933,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// ../../node_modules/zod/v4/classic/parse.js
+// node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -61947,7 +61947,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// ../../node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -63412,7 +63412,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// ../../node_modules/zod/v4/classic/compat.js
+// node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -63438,7 +63438,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// ../../node_modules/zod/v4/classic/iso.js
+// node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -63463,7 +63463,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// ../../node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -64196,7 +64196,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// ../../node_modules/zod/v4/core/visit.js
+// node_modules/zod/v4/core/visit.js
 var RESOLVING = Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -64351,7 +64351,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// ../../node_modules/zod/v4/classic/deep-partial.js
+// node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -64363,7 +64363,7 @@ function deepPartial(schema) {
   });
 }
 
-// ../../node_modules/zod/v4/classic/in-out.js
+// node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -64393,7 +64393,7 @@ function output(schema) {
   });
 }
 
-// ../../node_modules/zod/v4/classic/coerce.js
+// node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -64418,7 +64418,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// ../protocol/dist/loopback.js
+// packages/protocol/dist/loopback.js
 var LOOPBACK_CHUNK_BYTES = 64 * 1024;
 var LOOPBACK_MAX_BODY_BYTES = 1024 * 1024;
 var LOOPBACK_MAX_WS_BYTES = 256 * 1024;
@@ -64440,7 +64440,7 @@ var loopbackRequestSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("ws.send"), id, data, binary: external_exports.boolean() }).strict()
 ]);
 
-// ../protocol/dist/wire-json.js
+// packages/protocol/dist/wire-json.js
 function parseWireJson(input4) {
   try {
     const text = typeof input4 === "string" ? input4 : new TextDecoder("utf-8", { fatal: true }).decode(input4);
@@ -64480,7 +64480,7 @@ function parseWireJson(input4) {
   }
 }
 
-// ../protocol/dist/close-semantics.js
+// packages/protocol/dist/close-semantics.js
 var SERVER_SHUTDOWN_REASON = "server shutdown";
 var SERVER_SHUTDOWN_CLOSE_CODES = [4009, 4001, 1013];
 var HEARTBEAT_TIMEOUT_CLOSE_CODE = 4009;
@@ -64508,7 +64508,7 @@ function classifyControlClose(code, reason) {
   };
 }
 
-// ../protocol/dist/index.js
+// packages/protocol/dist/index.js
 var WEBRTC_RESUME_CAPABILITY = "transport.webrtc.resume.v1";
 var RELAY_RESUME_CAPABILITY = "transport.relay.resume.v1";
 var WEBRTC_LEASE_MS = 3e5;
@@ -64636,7 +64636,21 @@ var rpcMethods = [
   "acp.session.respond_permission",
   "acp.session.cancel",
   "acp.session.set_mode",
-  "plugin.route.call"
+  "plugin.route.call",
+  "mesh.fs.roots",
+  "mesh.fs.list",
+  "mesh.fs.stat",
+  "mesh.fs.search",
+  "mesh.fs.readText",
+  "mesh.fs.readChunk",
+  "mesh.fs.writeOpen",
+  "mesh.fs.writeChunk",
+  "mesh.fs.writeCommit",
+  "mesh.fs.writeAbort",
+  "mesh.fs.mkdir",
+  "mesh.fs.move",
+  "mesh.fs.delete",
+  "mesh.exec.run"
 ];
 var errorCodes = [
   // Protocol / Version
@@ -65171,7 +65185,7 @@ function cryptoRandomId() {
   return `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
 }
 
-// ../client-core/dist/remote-gateway.js
+// packages/client-core/dist/remote-gateway.js
 var DIRECT_REMOTE_CALL_BYTES = 2 * 1024 * 1024;
 function remoteWorkspaceTypeAvailable(capabilities, workspaceTypes, id6, capability) {
   if (!capabilities.includes(capability))
@@ -65198,7 +65212,7 @@ function createRemoteId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// ../client-core/dist/codex-client.js
+// packages/client-core/dist/codex-client.js
 var MAX_DISPLAY_ITEM_TEXT = 256 * 1024;
 var CODEX_IMAGE_MEDIA_TYPES = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 var DATA_IMAGE_URL = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/u;
@@ -65811,7 +65825,7 @@ function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// ../client-core/dist/acp-client.js
+// packages/client-core/dist/acp-client.js
 var ACP_PROMPT_RPC_TIMEOUT_MS = 10 * 6e4;
 var AgentAcpClient = class {
   core;
@@ -66066,7 +66080,7 @@ function canonicalBase64ToBytes(value) {
   return bytes;
 }
 
-// ../client-core/dist/index.js
+// packages/client-core/dist/index.js
 var RemoteClientError = class extends Error {
   code;
   constructor(code, message, options) {
@@ -66116,13 +66130,13 @@ var RemoteClientCore = class {
     }
     const timeoutMs = typeof options === "number" ? options : callTimeoutMs(this.timeoutMs, options);
     const request = createRpcRequest(method, params);
-    const result = new Promise((resolve9, reject) => {
+    const result = new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         this.rejectPending(request.id, new RemoteClientError("RPC_TIMEOUT", `RPC ${method} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
       const pending = {
         method,
-        resolve: resolve9,
+        resolve: resolve10,
         reject,
         timer: timer2
       };
@@ -66241,7 +66255,7 @@ function transportSendError(error62) {
   return error62 instanceof Error ? error62 : new Error("remote transport send failed", { cause: error62 });
 }
 
-// src/session-history-cache.ts
+// packages/plugin/src/session-history-cache.ts
 var MAX_CACHED_SESSIONS = 32;
 var MAX_CACHED_RECORDS_PER_SESSION = 200;
 var MAX_ACP_CACHED_EVENTS_PER_SESSION = 1e4;
@@ -66272,7 +66286,7 @@ function attachSharedInFlight(entry, signal) {
     return Promise.reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
   }
   entry.waiters += 1;
-  return new Promise((resolve9, reject) => {
+  return new Promise((resolve10, reject) => {
     let finished = false;
     const onAbort = () => {
       if (finished) return;
@@ -66289,7 +66303,7 @@ function attachSharedInFlight(entry, signal) {
         if (finished) return;
         finished = true;
         signal?.removeEventListener("abort", onAbort);
-        resolve9(cloneStructured(value));
+        resolve10(cloneStructured(value));
       },
       (error62) => {
         if (finished) return;
@@ -66749,7 +66763,7 @@ var AcpSessionHistoryCache = class {
   }
 };
 
-// src/acp/image-content.ts
+// packages/plugin/src/acp/image-content.ts
 var AGY_IMAGE_MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 var AGY_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 var AGY_MAX_IMAGES = 4;
@@ -66809,7 +66823,7 @@ function acpImageLimits(backend) {
   return backend === "antigravity" || backend === "hermes" ? { maxImageBytes: AGY_MAX_IMAGE_BYTES, maxImagesPerMessage: AGY_MAX_IMAGES, maxMessageImageBytes: AGY_MAX_MESSAGE_IMAGE_BYTES, maxImagePixels: 4e7, maxImageDimension: 8192, mediaTypes: [...AGY_IMAGE_MEDIA_TYPES] } : { maxImageBytes: 0, maxImagesPerMessage: 0, mediaTypes: [] };
 }
 
-// src/acp/virtual-catalog.ts
+// packages/plugin/src/acp/virtual-catalog.ts
 var CURSOR_WORKSPACE_PREFIX = "cursor:cwd:";
 var AGY_WORKSPACE_PREFIX = "antigravity:cwd:";
 var OPENCODE_WORKSPACE_PREFIX = "opencode:cwd:";
@@ -66922,7 +66936,7 @@ function modelCatalog(backend = "cursor") {
   };
 }
 
-// src/acp/virtual-contract.ts
+// packages/plugin/src/acp/virtual-contract.ts
 var CURSOR_SESSION_PREFIX = "cursor:";
 var ACP_SESSION_PREFIX = "acp:";
 var OPENCODE_SESSION_PREFIX = "opencode:";
@@ -67105,7 +67119,7 @@ var AsyncValueQueue = class {
         continue;
       }
       if (this.closed) return;
-      const next = await new Promise((resolve9) => this.waiters.push(resolve9));
+      const next = await new Promise((resolve10) => this.waiters.push(resolve10));
       if (next.done) return;
       yield next.value;
     }
@@ -67132,7 +67146,7 @@ function acpPermissionsProjection(preset) {
   };
 }
 
-// src/acp/virtual-event-carrier.ts
+// packages/plugin/src/acp/virtual-event-carrier.ts
 var AcpEventCarrier = class {
   constructor(context) {
     this.context = context;
@@ -67217,7 +67231,7 @@ var AcpEventCarrier = class {
   }
 };
 
-// src/acp/pi-tool-result.ts
+// packages/plugin/src/acp/pi-tool-result.ts
 function piToolResult(update) {
   let content = Array.isArray(update.content) ? update.content.flatMap((item) => {
     if (item?.type === "content" && item.content?.type === "text" && typeof item.content.text === "string") return [{ type: "text", text: item.content.text }];
@@ -67236,7 +67250,7 @@ ${item.newText}` }];
   return { content, isError: update.status === "failed" || update.rawOutput?.isError === true };
 }
 
-// src/acp/virtual-live.ts
+// packages/plugin/src/acp/virtual-live.ts
 var AcpLiveProjection = class {
   constructor(context) {
     this.context = context;
@@ -67731,7 +67745,7 @@ var AcpLiveProjection = class {
   }
 };
 
-// src/acp/virtual-titles.ts
+// packages/plugin/src/acp/virtual-titles.ts
 var OPENCODE_DEFAULT_TITLE = /^(?:New|Child) session - \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 var AcpSessionTitles = class {
   constructor(backend, client, sessions, publish) {
@@ -67799,11 +67813,11 @@ var AcpSessionTitles = class {
   }
 };
 function waitForTitle(delay, signal) {
-  return new Promise((resolve9) => {
+  return new Promise((resolve10) => {
     const finish = () => {
       clearTimeout(timer2);
       signal.removeEventListener("abort", finish);
-      resolve9();
+      resolve10();
     };
     const timer2 = setTimeout(finish, delay);
     signal.addEventListener("abort", finish, { once: true });
@@ -67811,7 +67825,7 @@ function waitForTitle(delay, signal) {
   });
 }
 
-// src/acp/virtual-harness.ts
+// packages/plugin/src/acp/virtual-harness.ts
 var AcpVirtualHarness = class _AcpVirtualHarness {
   constructor(client, host, backend = "cursor", hostCarrier, historyCache = new AcpSessionHistoryCache()) {
     this.client = client;
@@ -68790,19 +68804,19 @@ var AcpVirtualHarness = class _AcpVirtualHarness {
   }
 };
 
-// ../webrtc/dist/websocket-backpressure.js
+// packages/webrtc/dist/websocket-backpressure.js
 async function waitForRelayCapacity(socket) {
   const started = Date.now();
   while ((socket.bufferedAmount ?? 0) > 512 * 1024) {
     if (socket.readyState !== 1 || Date.now() - started > 1e4)
       throw new Error("Relay consumer is too slow or disconnected");
-    await new Promise((resolve9) => setTimeout(resolve9, 10));
+    await new Promise((resolve10) => setTimeout(resolve10, 10));
   }
   if (socket.readyState !== 1)
     throw new Error("Relay transport closed");
 }
 
-// ../webrtc/dist/transport.js
+// packages/webrtc/dist/transport.js
 var BaseTransport = class {
   handlers = /* @__PURE__ */ new Set();
   closeHandlers = /* @__PURE__ */ new Set();
@@ -68824,7 +68838,7 @@ var BaseTransport = class {
   }
 };
 
-// ../webrtc/dist/util.js
+// packages/webrtc/dist/util.js
 function toBase64Url(bytes) {
   const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
   const base643 = typeof btoa === "function" ? btoa(binary) : Buffer.from(bytes).toString("base64");
@@ -68838,7 +68852,7 @@ function fromBase64Url(value) {
   return new Uint8Array(Buffer.from(padded, "base64"));
 }
 
-// ../webrtc/dist/rtc-adapter.js
+// packages/webrtc/dist/rtc-adapter.js
 var RTC_DATA_CHANNEL_LABEL = "dsh";
 var RTC_DATA_CHANNEL_OPTIONS = { ordered: true };
 function browserRtcFactory() {
@@ -69071,7 +69085,7 @@ function adaptDataChannel(raw) {
   };
 }
 
-// ../webrtc/dist/rtc-chunking.js
+// packages/webrtc/dist/rtc-chunking.js
 var RTC_CHUNK_MAGIC = new Uint8Array([82, 84, 67, 72]);
 var RTC_CHUNK_HEADER_BYTES = 12;
 var RTC_CHUNK_PAYLOAD_BYTES = 8 * 1024;
@@ -69180,7 +69194,7 @@ function isChunk(frame) {
   return true;
 }
 
-// ../webrtc/dist/rtc-data-channel.js
+// packages/webrtc/dist/rtc-data-channel.js
 var DEFAULT_NEGOTIATE_TIMEOUT_MS = 8e3;
 var SELECTED_PATH_RETRY_COUNT = 5;
 var SELECTED_PATH_RETRY_DELAY_MS = 50;
@@ -69264,8 +69278,8 @@ var RtcDataChannelTransport = class {
     if (this.connectPromise !== void 0)
       return this.connectPromise;
     this.armAbort(signal);
-    this.connectPromise = new Promise((resolve9, reject) => {
-      this.openResolve = resolve9;
+    this.connectPromise = new Promise((resolve10, reject) => {
+      this.openResolve = resolve10;
       this.openReject = reject;
       this.negotiateTimer = setTimeout(() => {
         void this.failOpenAfterStats(new RtcConnectError("RTC_CONNECT_TIMEOUT", `WebRTC negotiation timed out after ${this.negotiateTimeoutMs}ms.`));
@@ -69490,14 +69504,14 @@ var RtcDataChannelTransport = class {
       if (this.closed || this.opened)
         return;
       this.opened = true;
-      const resolve9 = this.openResolve;
+      const resolve10 = this.openResolve;
       this.clearNegotiation();
       void this.resolveSelectedTransport().then(() => {
         if (this.closed)
           return;
         this.openResolve = void 0;
         this.openReject = void 0;
-        resolve9?.();
+        resolve10?.();
       });
     };
     channel.onmessage = (event) => {
@@ -69625,9 +69639,9 @@ var RtcDataChannelTransport = class {
     this.lastBufferedAmount = 0;
   }
   async refreshStatsDiagnostics() {
-    const stats = [...await new Promise((resolve9, reject) => {
+    const stats = [...await new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => reject(new Error("WebRTC statistics timed out.")), 250);
-      Promise.resolve().then(() => this.pc.getStats()).then(resolve9, reject).finally(() => clearTimeout(timer2));
+      Promise.resolve().then(() => this.pc.getStats()).then(resolve10, reject).finally(() => clearTimeout(timer2));
     })];
     if (this.closed)
       return {};
@@ -69896,10 +69910,10 @@ function asError(error62) {
   return error62 instanceof Error ? error62 : new RtcConnectError("RTC_FAILED", "WebRTC negotiation failed.");
 }
 function sleep(ms) {
-  return new Promise((resolve9) => setTimeout(resolve9, ms));
+  return new Promise((resolve10) => setTimeout(resolve10, ms));
 }
 
-// ../webrtc/dist/control-lease.js
+// packages/webrtc/dist/control-lease.js
 var WEBRTC_LEASE_MS2 = 3e5;
 var ControlLease = class {
   connectionId;
@@ -69981,7 +69995,7 @@ var ControlLease = class {
   }
 };
 
-// ../webrtc/dist/adaptive-transport.js
+// packages/webrtc/dist/adaptive-transport.js
 var DEFAULT_CAPABILITIES = [WEBRTC_RESUME_CAPABILITY, RELAY_RESUME_CAPABILITY, "transport.lan", "transport.p2p", "transport.turn", "transport.relay", "transport.relay.attach", "harness.api.v1"];
 var DEFAULT_PREFERRED_TRANSPORTS = ["lan", "p2p", "turn", "relay"];
 var AdaptiveTransport = class extends BaseTransport {
@@ -70043,8 +70057,8 @@ var AdaptiveTransport = class extends BaseTransport {
     this.socket = this.openSocket(this.url);
     this.controlFrameLimits = {};
     this.socket.binaryType = "arraybuffer";
-    await new Promise((resolve9, reject) => {
-      this.readyResolve = resolve9;
+    await new Promise((resolve10, reject) => {
+      this.readyResolve = resolve10;
       this.readyReject = reject;
       const onAbort = () => this.failConnection(new Error("Adaptive connection was aborted"));
       this.options.signal?.addEventListener("abort", onAbort, { once: true });
@@ -70514,7 +70528,7 @@ var AdaptiveTransport = class extends BaseTransport {
   async fetchIceServers(connectionId, signal) {
     if (this.options.fetchIceServers === void 0)
       return [];
-    return new Promise((resolve9, reject) => {
+    return new Promise((resolve10, reject) => {
       const request = new AbortController();
       let settled = false;
       const finish = (error62, servers = []) => {
@@ -70526,7 +70540,7 @@ var AdaptiveTransport = class extends BaseTransport {
         if (error62)
           reject(error62);
         else
-          resolve9(servers);
+          resolve10(servers);
       };
       const onAbort = () => {
         finish(new Error("ICE configuration request was aborted"));
@@ -70576,7 +70590,7 @@ var AdaptiveTransport = class extends BaseTransport {
     const socket = this.openSocket(assignment.relayEndpoint);
     socket.binaryType = "arraybuffer";
     this.dataSocket = socket;
-    await new Promise((resolve9, reject) => {
+    await new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         reject(new Error("Relay data attach timed out"));
         socket.close();
@@ -70598,7 +70612,7 @@ var AdaptiveTransport = class extends BaseTransport {
             }
             clearTimeout(timer2);
             this.dataReady = true;
-            resolve9();
+            resolve10();
             return;
           }
           void this.handleDataSocketFrame(data2.type, data2.payload).catch((error62) => {
@@ -70766,7 +70780,7 @@ function throwIfAborted(signal) {
     throw new Error("Adaptive connection was aborted");
 }
 
-// ../webrtc/dist/serial-send.js
+// packages/webrtc/dist/serial-send.js
 var SerialSend = class {
   tail = Promise.resolve();
   bytes = 0;
@@ -70787,7 +70801,7 @@ var SerialSend = class {
   }
 };
 
-// src/client-runtime-contract.ts
+// packages/plugin/src/client-runtime-contract.ts
 var DIRECT_WEBRTC_NEGOTIATE_TIMEOUT_MS = 12e3;
 var DIRECT_LAN_PROGRESS_DISPLAY_MS = 1400;
 var HOST_AUTHORIZATION_ERRORS = /* @__PURE__ */ new Set([
@@ -70859,7 +70873,7 @@ function shortId(value) {
 }
 async function waitForCodexFrames(stream, signal) {
   if (signal?.aborted) throw new ClientModeError("RPC_ABORTED", "The Codex event poll was cancelled.");
-  await new Promise((resolve9, reject) => {
+  await new Promise((resolve10, reject) => {
     const previousWake = stream.wake;
     const timer2 = setTimeout(done, 25e3);
     const onAbort = () => {
@@ -70873,7 +70887,7 @@ async function waitForCodexFrames(stream, signal) {
     }
     function done() {
       cleanup();
-      resolve9();
+      resolve10();
     }
     stream.wake = () => {
       previousWake();
@@ -70903,7 +70917,7 @@ function iceServersForAttempt(attempt, iceServers) {
   return attempt === "direct" ? stunOnlyIceServers(iceServers) : iceServers;
 }
 
-// src/client-capabilities.ts
+// packages/plugin/src/client-capabilities.ts
 function remoteHostFeatures(clientVersion) {
   return {
     commandList: false,
@@ -70970,7 +70984,7 @@ async function probeRemoteHostFeatures(client, clientVersion) {
   };
 }
 
-// src/client-codex-streams.ts
+// packages/plugin/src/client-codex-streams.ts
 var ClientCodexStreams = class {
   constructor(context) {
     this.context = context;
@@ -71106,11 +71120,11 @@ var ClientCodexStreams = class {
   }
 };
 
-// ../crypto/node_modules/@noble/ciphers/esm/cryptoNode.js
+// node_modules/@noble/ciphers/esm/cryptoNode.js
 import * as nc from "node:crypto";
 var crypto2 = nc && typeof nc === "object" && "webcrypto" in nc ? nc.webcrypto : nc && typeof nc === "object" && "randomBytes" in nc ? nc : void 0;
 
-// ../crypto/node_modules/@noble/ciphers/esm/webcrypto.js
+// node_modules/@noble/ciphers/esm/webcrypto.js
 function randomBytes(bytesLength = 32) {
   if (crypto2 && typeof crypto2.getRandomValues === "function") {
     return crypto2.getRandomValues(new Uint8Array(bytesLength));
@@ -71121,11 +71135,11 @@ function randomBytes(bytesLength = 32) {
   throw new Error("crypto.getRandomValues must be defined");
 }
 
-// ../crypto/node_modules/@noble/hashes/esm/cryptoNode.js
+// node_modules/@noble/hashes/esm/cryptoNode.js
 import * as nc2 from "node:crypto";
 var crypto3 = nc2 && typeof nc2 === "object" && "webcrypto" in nc2 ? nc2.webcrypto : nc2 && typeof nc2 === "object" && "randomBytes" in nc2 ? nc2 : void 0;
 
-// ../crypto/node_modules/@noble/hashes/esm/utils.js
+// node_modules/@noble/hashes/esm/utils.js
 function isBytes(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
 }
@@ -71252,7 +71266,7 @@ function randomBytes2(bytesLength = 32) {
   throw new Error("crypto.getRandomValues must be defined");
 }
 
-// ../crypto/node_modules/@noble/hashes/esm/_md.js
+// node_modules/@noble/hashes/esm/_md.js
 function setBigUint64(view, byteOffset, value, isLE3) {
   if (typeof view.setBigUint64 === "function")
     return view.setBigUint64(byteOffset, value, isLE3);
@@ -71374,7 +71388,7 @@ var SHA512_IV = /* @__PURE__ */ Uint32Array.from([
   327033209
 ]);
 
-// ../crypto/node_modules/@noble/hashes/esm/_u64.js
+// node_modules/@noble/hashes/esm/_u64.js
 var U32_MASK64 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
 var _32n = /* @__PURE__ */ BigInt(32);
 function fromBig(n, le = false) {
@@ -71409,7 +71423,7 @@ var add4H = (low, Ah, Bh, Ch, Dh) => Ah + Bh + Ch + Dh + (low / 2 ** 32 | 0) | 0
 var add5L = (Al, Bl, Cl, Dl, El) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0) + (Dl >>> 0) + (El >>> 0);
 var add5H = (low, Ah, Bh, Ch, Dh, Eh) => Ah + Bh + Ch + Dh + Eh + (low / 2 ** 32 | 0) | 0;
 
-// ../crypto/node_modules/@noble/hashes/esm/sha2.js
+// node_modules/@noble/hashes/esm/sha2.js
 var K512 = /* @__PURE__ */ (() => split([
   "0x428a2f98d728ae22",
   "0x7137449123ef65cd",
@@ -71609,7 +71623,7 @@ var SHA512 = class extends HashMD {
 };
 var sha512 = /* @__PURE__ */ createHasher(() => new SHA512());
 
-// ../crypto/node_modules/@noble/curves/esm/utils.js
+// node_modules/@noble/curves/esm/utils.js
 var _0n = /* @__PURE__ */ BigInt(0);
 var _1n = /* @__PURE__ */ BigInt(1);
 function _abool2(value, title = "") {
@@ -71722,7 +71736,7 @@ function memoized(fn) {
   };
 }
 
-// ../crypto/node_modules/@noble/curves/esm/abstract/modular.js
+// node_modules/@noble/curves/esm/abstract/modular.js
 var _0n2 = BigInt(0);
 var _1n2 = BigInt(1);
 var _2n = /* @__PURE__ */ BigInt(2);
@@ -72048,7 +72062,7 @@ function Field(ORDER, bitLenOrOpts, isLE3 = false, opts = {}) {
   return Object.freeze(f);
 }
 
-// ../crypto/node_modules/@noble/curves/esm/abstract/curve.js
+// node_modules/@noble/curves/esm/abstract/curve.js
 var _0n3 = BigInt(0);
 var _1n3 = BigInt(1);
 function negateCt(condition, item) {
@@ -72311,7 +72325,7 @@ function _createCurveFields(type, CURVE, curveOpts = {}, FpFnLE) {
   return { CURVE, Fp: Fp2, Fn: Fn2 };
 }
 
-// ../crypto/node_modules/@noble/curves/esm/abstract/edwards.js
+// node_modules/@noble/curves/esm/abstract/edwards.js
 var _0n4 = BigInt(0);
 var _1n4 = BigInt(1);
 var _2n2 = BigInt(2);
@@ -72862,7 +72876,7 @@ function twistedEdwards(c) {
   return _eddsa_new_output_to_legacy(c, EDDSA);
 }
 
-// ../crypto/node_modules/@noble/curves/esm/abstract/montgomery.js
+// node_modules/@noble/curves/esm/abstract/montgomery.js
 var _0n5 = BigInt(0);
 var _1n5 = BigInt(1);
 var _2n3 = BigInt(2);
@@ -72982,7 +72996,7 @@ function montgomery(curveDef) {
   };
 }
 
-// ../crypto/node_modules/@noble/curves/esm/ed25519.js
+// node_modules/@noble/curves/esm/ed25519.js
 var _0n6 = /* @__PURE__ */ BigInt(0);
 var _1n6 = BigInt(1);
 var _2n4 = BigInt(2);
@@ -73217,7 +73231,7 @@ _RistrettoPoint.ZERO = /* @__PURE__ */ (() => new _RistrettoPoint(ed25519.Point.
 _RistrettoPoint.Fp = /* @__PURE__ */ (() => Fp)();
 _RistrettoPoint.Fn = /* @__PURE__ */ (() => Fn)();
 
-// ../../node_modules/@lukeburns/clatterjs/dist/constants.js
+// node_modules/@lukeburns/clatterjs/dist/constants.js
 var MAX_KEY_LEN = 32;
 var MAX_TAG_LEN = 16;
 var MAX_MESSAGE_LEN = 65535;
@@ -73227,7 +73241,7 @@ var MAX_TOKENS_PER_HS_MESSAGE = 8;
 var MAX_HS_MESSAGES_PER_ROLE = 8;
 var HYBRID_DUAL_LAYER = new TextEncoder().encode("clatter.hybrid_dual_layer.outer");
 
-// ../../node_modules/@lukeburns/clatterjs/dist/errors.js
+// node_modules/@lukeburns/clatterjs/dist/errors.js
 var CipherError = class extends Error {
   code;
   constructor(code, message) {
@@ -73263,7 +73277,7 @@ var TransportError = class extends Error {
   }
 };
 
-// ../../node_modules/@lukeburns/clatterjs/dist/handshakePattern.js
+// node_modules/@lukeburns/clatterjs/dist/handshakePattern.js
 function checkMsgLens(initiator, responder) {
   for (const g of initiator) {
     if (g.length > MAX_TOKENS_PER_HS_MESSAGE) {
@@ -73432,7 +73446,7 @@ var HandshakePattern = class _HandshakePattern {
   }
 };
 
-// ../../node_modules/@lukeburns/clatterjs/dist/cipherState.js
+// node_modules/@lukeburns/clatterjs/dist/cipherState.js
 var U64_MAX = 0xfffffffffffffffn;
 var CipherState = class {
   C;
@@ -73504,7 +73518,7 @@ var CipherStates = class {
   }
 };
 
-// ../../node_modules/@lukeburns/clatterjs/dist/symmetricState.js
+// node_modules/@lukeburns/clatterjs/dist/symmetricState.js
 function deriveCipherKey(temp, C) {
   return temp.slice(0, C.keyLen);
 }
@@ -73591,7 +73605,7 @@ function concat2(a, b) {
   return o;
 }
 
-// ../../node_modules/@lukeburns/clatterjs/dist/transportState.js
+// node_modules/@lukeburns/clatterjs/dist/transportState.js
 function mapCipher(e) {
   if (e instanceof TransportError)
     return e;
@@ -73753,7 +73767,7 @@ var TransportState = class {
   }
 };
 
-// ../../node_modules/@noble/hashes/_u64.js
+// node_modules/@noble/hashes/_u64.js
 var U32_MASK642 = /* @__PURE__ */ (() => BigInt(2 ** 32 - 1))();
 var _32n2 = /* @__PURE__ */ BigInt(32);
 function fromBig2(n, le = false) {
@@ -73798,7 +73812,7 @@ var add4H2 = (low, Ah, Bh, Ch, Dh) => Ah + Bh + Ch + Dh + (low / 2 ** 32 | 0) | 
 var add5L2 = (Al, Bl, Cl, Dl, El) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0) + (Dl >>> 0) + (El >>> 0);
 var add5H2 = (low, Ah, Bh, Ch, Dh, Eh) => Ah + Bh + Ch + Dh + Eh + (low / 2 ** 32 | 0) | 0;
 
-// ../../node_modules/@noble/hashes/utils.js
+// node_modules/@noble/hashes/utils.js
 function isBytes2(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
 }
@@ -73973,7 +73987,7 @@ var oidNist = (suffix) => ({
   oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
 });
 
-// ../../node_modules/@noble/hashes/_md.js
+// node_modules/@noble/hashes/_md.js
 function Chi2(a, b, c) {
   return a & b ^ ~a & c;
 }
@@ -74104,7 +74118,7 @@ var SHA512_IV2 = /* @__PURE__ */ Uint32Array.from([
   327033209
 ]);
 
-// ../../node_modules/@noble/hashes/sha2.js
+// node_modules/@noble/hashes/sha2.js
 var SHA256_K = /* @__PURE__ */ Uint32Array.from([
   1116352408,
   1899447441,
@@ -74501,7 +74515,7 @@ var sha5122 = /* @__PURE__ */ createHasher2(
   /* @__PURE__ */ oidNist(3)
 );
 
-// ../../node_modules/@noble/curves/utils.js
+// node_modules/@noble/curves/utils.js
 function aarray(item, title, inner = () => {
 }) {
   if (!Array.isArray(item))
@@ -74620,7 +74634,7 @@ function validateObject2(object5, fields = {}, optFields = {}, title = "object")
   iter(optFields, true);
 }
 
-// ../../node_modules/@noble/curves/abstract/modular.js
+// node_modules/@noble/curves/abstract/modular.js
 var _0n8 = /* @__PURE__ */ BigInt(0);
 var _1n8 = /* @__PURE__ */ BigInt(1);
 var _2n5 = /* @__PURE__ */ BigInt(2);
@@ -75049,7 +75063,7 @@ function Field2(ORDER, opts = {}) {
   return new _Field(ORDER, opts);
 }
 
-// ../../node_modules/@noble/curves/abstract/curve.js
+// node_modules/@noble/curves/abstract/curve.js
 var _0n9 = /* @__PURE__ */ BigInt(0);
 var _1n9 = /* @__PURE__ */ BigInt(1);
 var _4n3 = /* @__PURE__ */ BigInt(4);
@@ -75436,7 +75450,7 @@ function createKeygen(randomSecretKey, getPublicKey) {
   };
 }
 
-// ../../node_modules/@noble/curves/abstract/edwards.js
+// node_modules/@noble/curves/abstract/edwards.js
 var _0n10 = /* @__PURE__ */ BigInt(0);
 var _1n10 = /* @__PURE__ */ BigInt(1);
 var _2n6 = /* @__PURE__ */ BigInt(2);
@@ -75648,8 +75662,8 @@ function edwards2(params, extraOpts = {}) {
     multiply(scalar) {
       if (!Fn2.isValidNot0(scalar))
         throw new RangeError("invalid scalar: expected 1 <= sc < curve.n");
-      const { p, f } = wnaf.mulSecret(this, scalar, cofactor, normalize);
-      return normalize([p, f])[0];
+      const { p, f } = wnaf.mulSecret(this, scalar, cofactor, normalize2);
+      return normalize2([p, f])[0];
     }
     // Non-constant-time multiplication. Uses double-and-add algorithm.
     // It's faster, but should only be used when you don't care about
@@ -75663,7 +75677,7 @@ function edwards2(params, extraOpts = {}) {
         return Point.ZERO;
       if (this.is0() || scalar === _1n10)
         return this;
-      return wnaf.mulUnsafe(this, scalar, normalize);
+      return wnaf.mulUnsafe(this, scalar, normalize2);
     }
     // Checks if point is of small order.
     // If you add something to small order point, you will have "dirty"
@@ -75721,7 +75735,7 @@ function edwards2(params, extraOpts = {}) {
       return `<Point ${this.is0() ? "ZERO" : this.toHex()}>`;
     }
   }
-  const normalize = (points) => normalizeZ2(Point, points);
+  const normalize2 = (points) => normalizeZ2(Point, points);
   const wnaf = new ScalarMultiplier(Point, randomBytes14);
   if (wnaf.bits >= 6)
     Point.BASE.precompute(6);
@@ -75730,7 +75744,7 @@ function edwards2(params, extraOpts = {}) {
   return Point;
 }
 
-// ../../node_modules/@noble/curves/abstract/montgomery.js
+// node_modules/@noble/curves/abstract/montgomery.js
 var _0n11 = /* @__PURE__ */ BigInt(0);
 var _1n11 = /* @__PURE__ */ BigInt(1);
 var _2n7 = /* @__PURE__ */ BigInt(2);
@@ -75877,7 +75891,7 @@ function montgomery2(curveDef) {
   });
 }
 
-// ../../node_modules/@noble/curves/ed25519.js
+// node_modules/@noble/curves/ed25519.js
 var _0n12 = /* @__PURE__ */ BigInt(0);
 var _1n12 = /* @__PURE__ */ BigInt(1);
 var _2n8 = /* @__PURE__ */ BigInt(2);
@@ -75963,7 +75977,7 @@ var x255192 = /* @__PURE__ */ (() => {
   });
 })();
 
-// ../../node_modules/@lukeburns/clatterjs/dist/dhX25519.js
+// node_modules/@lukeburns/clatterjs/dist/dhX25519.js
 var PK = 32;
 var X25519_NAME = "25519";
 function x25519Keygen(rng) {
@@ -75977,12 +75991,12 @@ function dhPubKeyLen() {
   return PK;
 }
 
-// ../../node_modules/@lukeburns/clatterjs/dist/protocolNames.js
+// node_modules/@lukeburns/clatterjs/dist/protocolNames.js
 function nqProtocolName(patternName, cipher, hash3) {
   return `Noise_${patternName}_${X25519_NAME}_${cipher.name}_${hash3.name}`;
 }
 
-// ../../node_modules/@lukeburns/clatterjs/dist/nqHandshake.js
+// node_modules/@lukeburns/clatterjs/dist/nqHandshake.js
 var PK2 = () => dhPubKeyLen();
 var NqHandshake = class {
   pattern;
@@ -76355,7 +76369,7 @@ function raiseInv() {
   throw new HandshakeError("InvalidState");
 }
 
-// ../../node_modules/@noble/hashes/_blake.js
+// node_modules/@noble/hashes/_blake.js
 var BSIGMA = /* @__PURE__ */ Uint8Array.from([
   0,
   1,
@@ -76630,7 +76644,7 @@ function G2s(a, b, c, d, x) {
   return { a, b, c, d };
 }
 
-// ../../node_modules/@noble/hashes/blake2.js
+// node_modules/@noble/hashes/blake2.js
 var B2B_IV = /* @__PURE__ */ Uint32Array.from([
   4089235720,
   1779033703,
@@ -77063,7 +77077,7 @@ var _BLAKE2s = class extends _BLAKE2 {
 };
 var blake2s = /* @__PURE__ */ createHasher2((opts) => new _BLAKE2s(opts));
 
-// ../../node_modules/@noble/hashes/hmac.js
+// node_modules/@noble/hashes/hmac.js
 var _HMAC = class {
   oHash;
   iHash;
@@ -77140,7 +77154,7 @@ var hmac = /* @__PURE__ */ (() => {
   return hmac_;
 })();
 
-// ../../node_modules/@lukeburns/clatterjs/dist/crypto/hash.js
+// node_modules/@lukeburns/clatterjs/dist/crypto/hash.js
 function makeHash(name2, hash3, hashLen, blockLen) {
   const doHash = (data2) => hash3.create().update(data2).digest();
   const hmac1 = (key, data2) => hmac(hash3, key, data2);
@@ -77175,7 +77189,7 @@ var sha512H = makeHash("SHA512", sha5122, 64, 128);
 var blake2bH = makeHash("BLAKE2b", blake2b, 64, 128);
 var blake2sH = makeHash("BLAKE2s", blake2s, 32, 64);
 
-// ../../node_modules/@noble/ciphers/utils.js
+// node_modules/@noble/ciphers/utils.js
 function isBytes4(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
 }
@@ -77342,7 +77356,7 @@ function copyBytes4(bytes) {
   return Uint8Array.from(abytes4(bytes));
 }
 
-// ../../node_modules/@noble/ciphers/_arx.js
+// node_modules/@noble/ciphers/_arx.js
 var encodeStr = (str) => Uint8Array.from(str.split(""), (c) => c.charCodeAt(0));
 var sigma16_32 = /* @__PURE__ */ (() => swap32IfBE2(u322(encodeStr("expand 16-byte k"))))();
 var sigma32_32 = /* @__PURE__ */ (() => swap32IfBE2(u322(encodeStr("expand 32-byte k"))))();
@@ -77469,7 +77483,7 @@ function createCipher(core, opts) {
   };
 }
 
-// ../../node_modules/@noble/ciphers/_poly1305.js
+// node_modules/@noble/ciphers/_poly1305.js
 function u8to16(a, i) {
   return a[i++] & 255 | (a[i++] & 255) << 8;
 }
@@ -77720,7 +77734,7 @@ var Poly1305 = class {
 };
 var poly1305 = /* @__PURE__ */ wrapMacConstructor(32, (key) => new Poly1305(key));
 
-// ../../node_modules/@noble/ciphers/chacha.js
+// node_modules/@noble/ciphers/chacha.js
 function chachaCore(s, k, n, out, cnt, rounds = 20) {
   let y00 = s[0], y01 = s[1], y02 = s[2], y03 = s[3], y04 = k[0], y05 = k[1], y06 = k[2], y07 = k[3], y08 = k[4], y09 = k[5], y10 = k[6], y11 = k[7], y12 = cnt, y13 = n[0], y14 = n[1], y15 = n[2];
   let x00 = y00, x01 = y01, x02 = y02, x03 = y03, x04 = y04, x05 = y05, x06 = y06, x07 = y07, x08 = y08, x09 = y09, x10 = y10, x11 = y11, x12 = y12, x13 = y13, x14 = y14, x15 = y15;
@@ -77870,7 +77884,7 @@ var chacha20poly1305 = /* @__PURE__ */ wrapCipher(
   /* @__PURE__ */ _poly1305_aead(chacha20)
 );
 
-// ../../node_modules/@lukeburns/clatterjs/dist/crypto/cipher.js
+// node_modules/@lukeburns/clatterjs/dist/crypto/cipher.js
 var U64_MAX2 = 0xfffffffffffffffn;
 function chachaNonce(n) {
   const b = new Uint8Array(12);
@@ -77932,7 +77946,7 @@ var chachaPoly = /* @__PURE__ */ (() => {
   };
 })();
 
-// ../../node_modules/@lukeburns/clatterjs/dist/noiseNq.js
+// node_modules/@lukeburns/clatterjs/dist/noiseNq.js
 function noiseIk() {
   return new HandshakePattern("IK", [], [
     1
@@ -77953,7 +77967,7 @@ function noiseIk() {
   ]]);
 }
 
-// ../crypto/dist/noise.js
+// packages/crypto/dist/noise.js
 var NOISE_IK_PROTOCOL = "Noise_IK_25519_ChaChaPoly_SHA256";
 var NoiseIkSession = class {
   handshake;
@@ -78088,7 +78102,7 @@ function constantTimeEqual(left, right) {
   return different === 0;
 }
 
-// ../crypto/dist/index.js
+// packages/crypto/dist/index.js
 function generateKeyPair(privateKeyBytes) {
   const privateKey = privateKeyBytes ?? x25519.utils.randomPrivateKey();
   if (privateKey.byteLength !== 32)
@@ -78113,7 +78127,7 @@ function fromBase64Url2(value) {
   return new Uint8Array(Buffer.from(padded, "base64"));
 }
 
-// src/client-secure-transport.ts
+// packages/plugin/src/client-secure-transport.ts
 var ClientSecureTransport = class {
   constructor(inner, identity3, host) {
     this.inner = inner;
@@ -78220,7 +78234,7 @@ var ClientSecureTransport = class {
   }
 };
 async function waitForResponder(inner, noise, signal) {
-  await new Promise((resolve9, reject) => {
+  await new Promise((resolve10, reject) => {
     let settled = false;
     let unsubscribe = () => {
     };
@@ -78235,7 +78249,7 @@ async function waitForResponder(inner, noise, signal) {
       unsubscribe();
       unsubscribeClose();
       signal.removeEventListener("abort", onAbort);
-      if (error62 === void 0) resolve9();
+      if (error62 === void 0) resolve10();
       else reject(error62);
     };
     unsubscribe = inner.onHandshake((step, data2) => {
@@ -78262,7 +78276,7 @@ async function waitForResponder(inner, noise, signal) {
   });
 }
 
-// src/client-connection.ts
+// packages/plugin/src/client-connection.ts
 var ClientConnection = class {
   constructor(context) {
     this.context = context;
@@ -78459,7 +78473,7 @@ var ClientConnection = class {
   }
 };
 
-// src/client-reconnect.ts
+// packages/plugin/src/client-reconnect.ts
 var ClientReconnect = class {
   constructor(config2) {
     this.config = config2;
@@ -78481,11 +78495,11 @@ var ClientReconnect = class {
   async run(connect4, pending) {
     while (!pending.signal.aborted) {
       const delay = Math.random() * this.config.maxDelayMs;
-      await new Promise((resolve9) => {
+      await new Promise((resolve10) => {
         const finish = () => {
           clearTimeout(timer2);
           pending.signal.removeEventListener("abort", finish);
-          resolve9();
+          resolve10();
         };
         const timer2 = setTimeout(finish, delay);
         pending.signal.addEventListener("abort", finish, { once: true });
@@ -78519,11 +78533,11 @@ function canReconnect(error62) {
   return failure5.retryable !== false;
 }
 
-// src/loopback-preview.ts
+// packages/plugin/src/loopback-preview.ts
 import { randomBytes as randomBytes6, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
-// ../../node_modules/ws/wrapper.mjs
+// node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
 var import_extension = __toESM(require_extension(), 1);
 var import_permessage_deflate = __toESM(require_permessage_deflate(), 1);
@@ -78533,10 +78547,10 @@ var import_subprotocol = __toESM(require_subprotocol(), 1);
 var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 
-// src/loopback-host.ts
+// packages/plugin/src/loopback-host.ts
 import { request as httpRequest } from "node:http";
 
-// src/safe-error.ts
+// packages/plugin/src/safe-error.ts
 var RpcError = class extends Error {
   constructor(code, message, details2, retryable = false) {
     super(message);
@@ -78599,7 +78613,7 @@ function safeStartupError(error62) {
   return { code, message: "Remote plugin failed to start." };
 }
 
-// src/loopback-host.ts
+// packages/plugin/src/loopback-host.ts
 var HOP_HEADERS = /* @__PURE__ */ new Set([
   "connection",
   "keep-alive",
@@ -78679,7 +78693,7 @@ var LoopbackHost = class {
         const response = handle.response;
         let chunk = response.read(Math.min(response.readableLength || LOOPBACK_CHUNK_BYTES, LOOPBACK_CHUNK_BYTES));
         if (chunk === null && !response.readableEnded && !response.destroyed) {
-          await new Promise((resolve9, reject) => {
+          await new Promise((resolve10, reject) => {
             const timer2 = setTimeout(() => finish(new Error("timeout")), 2e4);
             const ready = () => finish();
             const fail6 = () => finish(new Error("closed"));
@@ -78689,7 +78703,7 @@ var LoopbackHost = class {
               response.off("end", ready);
               response.off("close", ready);
               response.off("error", fail6);
-              error62 === void 0 ? resolve9() : reject(error62);
+              error62 === void 0 ? resolve10() : reject(error62);
             };
             response.once("readable", ready);
             response.once("end", ready);
@@ -78720,22 +78734,22 @@ var LoopbackHost = class {
           this.close(value.id);
           throw new RpcError("RATE_LIMITED", "Preview WebSocket buffer exceeded its limit.");
         }
-        await new Promise((resolve9, reject) => handle.socket.send(data2, { binary: value.binary }, (error62) => error62 ? reject(new RpcError("LOOPBACK_CLOSED", "Preview socket closed.")) : resolve9()));
+        await new Promise((resolve10, reject) => handle.socket.send(data2, { binary: value.binary }, (error62) => error62 ? reject(new RpcError("LOOPBACK_CLOSED", "Preview socket closed.")) : resolve10()));
         return { sent: true };
       }
       if (value.op === "ws.read") {
         if (handle.reading) throw new RpcError("REQUEST_CONFLICT", "Only one preview read may be pending.");
         handle.reading = true;
         try {
-          if (handle.messages.length === 0 && !handle.closed) await new Promise((resolve9) => {
+          if (handle.messages.length === 0 && !handle.closed) await new Promise((resolve10) => {
             const timer2 = setTimeout(() => {
               handle.wake = void 0;
-              resolve9();
+              resolve10();
             }, 2e4);
             handle.wake = () => {
               clearTimeout(timer2);
               handle.wake = void 0;
-              resolve9();
+              resolve10();
             };
           });
           let bytes = 0;
@@ -78782,7 +78796,7 @@ var LoopbackHost = class {
   openHttp(value) {
     const body = value.body === void 0 ? void 0 : Buffer.from(value.body, "base64");
     if ((body?.length ?? 0) > LOOPBACK_MAX_BODY_BYTES) throw new Error("body limit");
-    return new Promise((resolve9, reject) => {
+    return new Promise((resolve10, reject) => {
       const headers = Object.fromEntries(cleanHeaders(value.headers));
       let handle;
       const request = httpRequest({
@@ -78801,7 +78815,7 @@ var LoopbackHost = class {
         handle.response = response;
         response.on("error", () => void 0);
         clearTimeout(timer2);
-        resolve9({ status: response.statusCode ?? 502, headers: cleanHeaders(headerPairs(response.headers)) });
+        resolve10({ status: response.statusCode ?? 502, headers: cleanHeaders(headerPairs(response.headers)) });
       });
       const timer2 = setTimeout(() => {
         request.destroy();
@@ -78817,7 +78831,7 @@ var LoopbackHost = class {
     });
   }
   openWs(value) {
-    return new Promise((resolve9, reject) => {
+    return new Promise((resolve10, reject) => {
       const socket = new import_websocket.default(`ws://127.0.0.1:${value.port}${value.path}`, value.protocols, {
         headers: Object.fromEntries(cleanHeaders(value.headers)),
         followRedirects: false,
@@ -78827,7 +78841,7 @@ var LoopbackHost = class {
       });
       const handle = { kind: "ws", port: value.port, socket, messages: [], bytes: 0, reading: false, closed: false, touched: Date.now() };
       this.handles.set(value.id, handle);
-      socket.once("open", () => resolve9({ protocol: socket.protocol }));
+      socket.once("open", () => resolve10({ protocol: socket.protocol }));
       socket.on("message", (data2, binary) => {
         if (handle.closed) return;
         const message = { data: Buffer.from(data2).toString("base64"), binary };
@@ -78853,7 +78867,7 @@ var LoopbackHost = class {
   }
 };
 
-// src/loopback-preview.ts
+// packages/plugin/src/loopback-preview.ts
 var LoopbackPreview = class {
   constructor(client) {
     this.client = client;
@@ -78886,7 +78900,7 @@ var LoopbackPreview = class {
       for (const client of running.ws.clients) client.terminate();
       running.ws.close();
       running.server.closeAllConnections();
-      await new Promise((resolve9) => running.server.close(() => resolve9()));
+      await new Promise((resolve10) => running.server.close(() => resolve10()));
     }
     this.servers.clear();
   }
@@ -78941,11 +78955,11 @@ var LoopbackPreview = class {
         void this.release(id6);
       });
     });
-    await new Promise((resolve9, reject) => {
+    await new Promise((resolve10, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", () => {
         server.off("error", reject);
-        resolve9();
+        resolve10();
       });
     });
     const address2 = server.address();
@@ -79011,10 +79025,10 @@ var LoopbackPreview = class {
       while (!signal.aborted) {
         const chunk = await this.client.rpc("loopback.call", { op: "http.read", id: id6 }, signal);
         if (chunk.data !== "" && !res.write(Buffer.from(chunk.data, "base64"))) {
-          await new Promise((resolve9, reject) => {
+          await new Promise((resolve10, reject) => {
             const ready = () => {
               cleanup();
-              resolve9();
+              resolve10();
             };
             const closed = () => {
               cleanup();
@@ -79074,7 +79088,7 @@ var LoopbackPreview = class {
           const result = await this.client.rpc("loopback.call", { op: "ws.read", id: id6 }, signal);
           for (const message of result.messages) {
             if (socket.bufferedAmount > 1024 * 1024) throw new Error("slow preview");
-            await new Promise((resolve9, reject) => socket.send(Buffer.from(message.data, "base64"), { binary: message.binary }, (error62) => error62 ? reject(error62) : resolve9()));
+            await new Promise((resolve10, reject) => socket.send(Buffer.from(message.data, "base64"), { binary: message.binary }, (error62) => error62 ? reject(error62) : resolve10()));
           }
           if (result.closed) break;
         }
@@ -79089,7 +79103,7 @@ var LoopbackPreview = class {
   }
 };
 
-// src/plugin-route-bridge.ts
+// packages/plugin/src/plugin-route-bridge.ts
 var PLUGIN_ROUTE_ALLOWLIST = ["api/bot"];
 var BOT_REMOTE_OPERATIONS = [
   "state",
@@ -79217,7 +79231,7 @@ function serializedBytes(value) {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
-// src/client-control.ts
+// packages/plugin/src/client-control.ts
 var ClientControl = class {
   constructor(context) {
     this.context = context;
@@ -79505,7 +79519,7 @@ var ClientControl = class {
   }
 };
 
-// src/client-workspace-queries.ts
+// packages/plugin/src/client-workspace-queries.ts
 async function readRemoteWorkspaceBaseline(gateway, signal) {
   const lifetime = new AbortController();
   const activeSignal = signal === void 0 ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
@@ -79538,7 +79552,7 @@ function remoteWorkspaceTitle(path) {
   return normalized.split(/[\\/]+/u).filter(Boolean).at(-1) ?? path;
 }
 
-// src/codex/permissions.ts
+// packages/plugin/src/codex/permissions.ts
 function codexPermissionPresetFromResponse(value) {
   const root2 = record4(value);
   for (const settings of [root2, record4(root2.threadSettings)]) {
@@ -79557,7 +79571,7 @@ function record4(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-// src/codex/virtual-values.ts
+// packages/plugin/src/codex/virtual-values.ts
 var CODEX_SESSION_PREFIX = "codex:";
 var CODEX_HISTORY_PAGE_MAX_MESSAGES = 200;
 function nativeThreadId(sessionId) {
@@ -79631,7 +79645,7 @@ function errorCode(error62) {
   return "code" in error62 && typeof error62.code === "string" ? error62.code : void 0;
 }
 
-// src/codex/virtual-catalog.ts
+// packages/plugin/src/codex/virtual-catalog.ts
 var CODEX_WORKSPACE_PREFIX = "codex-workspace:";
 var CODEX_PROVIDER = "codex";
 var CODEX_MODEL = "codex";
@@ -79907,7 +79921,7 @@ function isProjectListUnsupported(error62) {
   return code === "METHOD_NOT_ALLOWED" || code === "METHOD_NOT_FOUND" || code === "CODEX_UPSTREAM_ERROR" || error62.message.includes("The requested Codex method is not available over Remote.");
 }
 
-// src/codex/codex-image-codec.ts
+// packages/plugin/src/codex/codex-image-codec.ts
 var CODEX_IMAGE_MEDIA_TYPES2 = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 var CODEX_IMAGE_ATTACHMENT_PREFIX = "codex-image:";
 var MAX_CODEX_IMAGE_BASE64 = 288 * 1024 * 1024;
@@ -80133,7 +80147,7 @@ function hashString2(value) {
   return (hash3 >>> 0).toString(16).padStart(8, "0");
 }
 
-// src/codex/virtual-contract.ts
+// packages/plugin/src/codex/virtual-contract.ts
 var SESSION_SEARCH_RESULT_LIMIT = 20;
 var SESSION_SEARCH_SNIPPET_CODE_POINTS = 240;
 var CODEX_DEFAULT_PERMISSION = "workspace-write";
@@ -80302,14 +80316,14 @@ var AsyncValueQueue2 = class {
         continue;
       }
       if (this.closed) return;
-      const next = await new Promise((resolve9) => this.waiters.push(resolve9));
+      const next = await new Promise((resolve10) => this.waiters.push(resolve10));
       if (next.done) return;
       yield next.value;
     }
   }
 };
 
-// src/codex/virtual-event-carrier.ts
+// packages/plugin/src/codex/virtual-event-carrier.ts
 var CodexEventCarrier = class {
   constructor(context) {
     this.context = context;
@@ -80349,8 +80363,8 @@ var CodexEventCarrier = class {
     const queue = new AsyncValueQueue2(signal);
     const clientId = `codex-events:${this.context.host.deviceId}:${Date.now().toString(36)}`;
     this.context.eventStreams.set(clientId, queue);
-    const home = (await this.context.currentCatalog(signal)).workspaces[0]?.path ?? "/";
-    queue.push({ type: "ready", clientId, host: { home } });
+    const home2 = (await this.context.currentCatalog(signal)).workspaces[0]?.path ?? "/";
+    queue.push({ type: "ready", clientId, host: { home: home2 } });
     return queue.iterate(() => this.context.eventStreams.delete(clientId));
   }
   emitRemoteEvent(event, args) {
@@ -80383,7 +80397,7 @@ var CodexEventCarrier = class {
   }
 };
 
-// src/codex/virtual-history.ts
+// packages/plugin/src/codex/virtual-history.ts
 var MAX_LIVE_TOOL_OUTPUT = 128 * 1024;
 var DEFAULT_HISTORY_MESSAGES = 50;
 function projectCodexNativeHistory(thread, sessionId, sessionGeneration = "legacy") {
@@ -80881,7 +80895,7 @@ function isCodexNativeHistoryPage(value, sessionId) {
   return header.id === sessionId && integer3(page.cursor) !== void 0 && integer3(page.nextTurn) !== void 0 && Array.isArray(page.records) && typeof page.hasMore === "boolean" && (page.activeTurnId === void 0 || typeof page.activeTurnId === "string");
 }
 
-// src/codex/virtual-live.ts
+// packages/plugin/src/codex/virtual-live.ts
 var CodexLiveProjection = class {
   constructor(context) {
     this.context = context;
@@ -81376,7 +81390,7 @@ function turnEndReason2(turn) {
   return { kind: "completed" };
 }
 
-// src/codex/virtual-harness.ts
+// packages/plugin/src/codex/virtual-harness.ts
 var CODEX_CATALOG_CACHE_MS = 2e3;
 var CodexVirtualHarness = class _CodexVirtualHarness {
   constructor(client, host, sessionGeneration = "legacy", hostCarrier, historyCache = new CodexSessionHistoryCache()) {
@@ -82248,13 +82262,13 @@ var CodexVirtualHarness = class _CodexVirtualHarness {
 function awaitWithAbort(promise2, signal) {
   if (signal === void 0) return promise2;
   signal.throwIfAborted();
-  return new Promise((resolve9, reject) => {
+  return new Promise((resolve10, reject) => {
     const onAbort = () => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });
     promise2.then(
       (value) => {
         signal.removeEventListener("abort", onAbort);
-        resolve9(value);
+        resolve10(value);
       },
       (error62) => {
         signal.removeEventListener("abort", onAbort);
@@ -82264,7 +82278,7 @@ function awaitWithAbort(promise2, signal) {
   });
 }
 
-// src/control-route.ts
+// packages/plugin/src/control-route.ts
 var CONTROL_RPC_PREFIX = "/ds-harness-remote";
 var STATUS_STREAM_ENDPOINT = "status.events";
 var STATUS_STREAM_PATH = `${CONTROL_RPC_PREFIX}/${STATUS_STREAM_ENDPOINT}`;
@@ -82390,7 +82404,7 @@ function writeText(res, status2, body) {
   res.end(body);
 }
 
-// src/harness-version.ts
+// packages/plugin/src/harness-version.ts
 import { readFile, realpath as realpathEntrypoint } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join } from "node:path";
@@ -82491,7 +82505,7 @@ async function readHarnessDistributionVersion(entrypoint = process.argv[1], cont
   return void 0;
 }
 
-// src/ids.ts
+// packages/plugin/src/ids.ts
 import { randomBytes as randomBytes7 } from "node:crypto";
 function uuidV7(now = Date.now()) {
   if (!Number.isSafeInteger(now) || now < 0 || now > 281474976710655) {
@@ -82509,7 +82523,7 @@ function uuidV7(now = Date.now()) {
   return `${hex3.slice(0, 8)}-${hex3.slice(8, 12)}-${hex3.slice(12, 16)}-${hex3.slice(16, 20)}-${hex3.slice(20)}`;
 }
 
-// src/session-format-compat.ts
+// packages/plugin/src/session-format-compat.ts
 function normalizeLegacySessionGatewayValue(endpoint, value) {
   if (endpoint === "session/page") return normalizePage(value);
   if (endpoint === "session/follow") return normalizeFollowFrame(value);
@@ -82677,7 +82691,7 @@ function isEventSeq(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
 }
 
-// src/remote-typert-gateway.ts
+// packages/plugin/src/remote-typert-gateway.ts
 var DIRECT_REMOTE_CALL_BYTES2 = 2 * 1024 * 1024;
 var WELCOME_NOTICE_NAMESPACE = "ui-settings-general";
 var WELCOME_NOTICE_FIELD = "welcomeNoticeVersion";
@@ -83010,7 +83024,7 @@ var RemoteTypertGateway2 = class {
       if (signal.aborted) return;
       if (resyncRequired || isRecord9(error62) && error62.isDSHRemoteError === true) throw error62;
       if (this.deferStreamDisconnect) {
-        await new Promise((resolve9) => signal.addEventListener("abort", () => resolve9(), { once: true }));
+        await new Promise((resolve10) => signal.addEventListener("abort", () => resolve10(), { once: true }));
         return;
       }
       throw error62;
@@ -83024,7 +83038,7 @@ var RemoteTypertGateway2 = class {
     signal.throwIfAborted();
     yield snapshot2;
     if (this.deferStreamDisconnect && !signal.aborted) {
-      await new Promise((resolve9) => signal.addEventListener("abort", () => resolve9(), { once: true }));
+      await new Promise((resolve10) => signal.addEventListener("abort", () => resolve10(), { once: true }));
     }
   }
   async *iterate(streamId, endpoint, queue, unsubscribe, unsubscribeClose, signal, onAbort, lifetime, transferSignal, disconnected, sessionId, fallbackSnapshot) {
@@ -83078,7 +83092,7 @@ var RemoteTypertGateway2 = class {
   async deferDisconnect(error62, disconnected, signal) {
     if (!this.deferStreamDisconnect || !disconnected || signal.aborted) return;
     if (isRecord9(error62) && error62.isDSHRemoteError === true) return;
-    await new Promise((resolve9) => signal.addEventListener("abort", () => resolve9(), { once: true }));
+    await new Promise((resolve10) => signal.addEventListener("abort", () => resolve10(), { once: true }));
   }
   async callTransferred(encoded, signal) {
     if (encoded.byteLength > MAX_HARNESS_API_TRANSFER_BYTES) {
@@ -83190,7 +83204,7 @@ var AsyncValueQueue4 = class {
         if (this.error !== void 0) throw this.error;
         return;
       }
-      const next = await new Promise((resolve9) => this.waiters.push(resolve9));
+      const next = await new Promise((resolve10) => this.waiters.push(resolve10));
       if (next.done) {
         if (this.error !== void 0) throw this.error;
         return;
@@ -83320,12 +83334,12 @@ function normalizeThemeNamespace(namespace) {
   };
 }
 
-// src/workspace-transfer-limits.ts
+// packages/plugin/src/workspace-transfer-limits.ts
 function workspaceUploadMaxBytes(mode2) {
   return mode2 === "LAN" || mode2 === "P2P" ? 1024 * 1024 * 1024 : 20 * 1024 * 1024;
 }
 
-// src/remote-file-upload.ts
+// packages/plugin/src/remote-file-upload.ts
 import { constants } from "node:fs";
 import { open as open2 } from "node:fs/promises";
 import { randomUUID as randomUUID2 } from "node:crypto";
@@ -83382,10 +83396,10 @@ async function uploadRemoteFile(client, sessionId, localPath, name2, signal, ass
   }
 }
 
-// src/remote-session-tools.ts
+// packages/plugin/src/remote-session-tools.ts
 import { basename as basename2, isAbsolute as isAbsolute2 } from "node:path";
 
-// src/remote-file-download.ts
+// packages/plugin/src/remote-file-download.ts
 import { mkdir, mkdtemp, open as open3, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join as join2 } from "node:path";
@@ -83443,7 +83457,7 @@ async function downloadRemoteFile(gateway, sessionId, path, signal, assertCurren
   }
 }
 
-// src/remote-session-tools.ts
+// packages/plugin/src/remote-session-tools.ts
 import { createHash } from "node:crypto";
 var id2 = external_exports.string().min(1).max(256);
 var MAX_REMOTE_WORKSPACES = 512;
@@ -83855,10 +83869,10 @@ var ObservedState = class {
   }
 };
 
-// src/server-api.ts
+// packages/plugin/src/server-api.ts
 import { platform } from "node:os";
 
-// src/server-credentials.ts
+// packages/plugin/src/server-credentials.ts
 import { chmod, mkdir as mkdir2, readFile as readFile2, rename, rm as rm2, stat, writeFile } from "node:fs/promises";
 import { dirname as dirname2, join as join3 } from "node:path";
 var credentialSchema = external_exports.object({
@@ -83895,7 +83909,7 @@ var ServerCredentialStore = class {
       } catch (error62) {
         if (!(error62 instanceof Error) || !("code" in error62) || error62.code !== "EEXIST") throw error62;
         if (Date.now() >= deadline) throw new ServerCredentialsBusyError();
-        await new Promise((resolve9) => setTimeout(resolve9, 50));
+        await new Promise((resolve10) => setTimeout(resolve10, 50));
       }
     }
     try {
@@ -83974,10 +83988,10 @@ async function readPrivateJson(path) {
   return JSON.parse(await readFile2(path, "utf8"));
 }
 
-// src/config.ts
+// packages/plugin/src/config.ts
 import { hostname as hostname3 } from "node:os";
 
-// ../../node_modules/@deepseek-ai/cosmokit/lib/index.js
+// node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
   return value === null || value === void 0;
 }
@@ -84202,7 +84216,7 @@ var Time;
   Time2.template = template;
 })(Time || (Time = {}));
 
-// ../../node_modules/@deepseek-ai/schemastery/lib/index.mjs
+// node_modules/@deepseek-ai/schemastery/lib/index.mjs
 var kSchema = Symbol.for("schemastery");
 var kValidationError = Symbol.for("ValidationError");
 globalThis.__schemastery_index__ ??= 0;
@@ -84455,8 +84469,8 @@ function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @_
   if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
   if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
 }
-Schema.extend = function extend2(type, resolve9) {
-  resolvers[type] = resolve9;
+Schema.extend = function extend2(type, resolve10) {
+  resolvers[type] = resolve10;
 };
 Schema.resolve = function resolve(data2, schema, options = {}, strict = false) {
   if (!schema) return [data2];
@@ -84843,7 +84857,7 @@ defineMethod("transform", [
   "preserve"
 ], ({ inner }, isInner) => inner.toString(isInner));
 
-// src/config.ts
+// packages/plugin/src/config.ts
 var DEFAULT_REMOTE_SERVER_URL = process.env.DSH_REMOTE_DEFAULT_SERVER?.trim() ?? "";
 var entryConfigSchema = Schema.object({
   enabled: Schema.boolean(),
@@ -85014,10 +85028,10 @@ function normalizeServerUrl(value) {
   return url2.origin;
 }
 
-// src/version.ts
+// packages/plugin/src/version.ts
 var PLUGIN_VERSION = "0.6.4";
 
-// src/server-api.ts
+// packages/plugin/src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
 var HostServerApi = class {
   constructor(serverUrl, store, fetchImplementation = fetch, role2 = "host") {
@@ -85662,7 +85676,7 @@ function requireRecord(value, name2) {
   return value;
 }
 
-// src/terminal-carrier-compat.ts
+// packages/plugin/src/terminal-carrier-compat.ts
 var identity2 = external_exports.string().regex(/^[A-Za-z0-9_:-]{1,256}$/);
 var attachmentArgs = external_exports.object({ agentId: identity2, id: identity2, attachmentId: identity2 }).strict();
 var dimensions = { cols: external_exports.number().int().min(1).max(1e3), rows: external_exports.number().int().min(1).max(1e3) };
@@ -85713,8 +85727,8 @@ var Queue = class {
         this.bytes -= entry.bytes;
         yield entry.value;
       } else if (this.closed) break;
-      else await new Promise((resolve9) => {
-        this.wake = resolve9;
+      else await new Promise((resolve10) => {
+        this.wake = resolve10;
       });
     }
     if (this.error) throw this.error;
@@ -85787,8 +85801,8 @@ var TerminalCarrierCompat = class {
     const abort = () => entry.control.abort();
     signal.addEventListener("abort", abort, { once: true });
     try {
-      await new Promise((resolve9, reject) => {
-        entry.pending.set(sequence2, { resolve: resolve9, reject });
+      await new Promise((resolve10, reject) => {
+        entry.pending.set(sequence2, { resolve: resolve10, reject });
         try {
           entry.queue.push(value);
         } catch (error62) {
@@ -85825,8 +85839,8 @@ async function openRemoteTerminal(target3, payload, signal, uplink) {
     throw error62;
   }
   let startInput;
-  const ready = new Promise((resolve9) => {
-    startInput = resolve9;
+  const ready = new Promise((resolve10) => {
+    startInput = resolve10;
   });
   lifetime.addEventListener("abort", startInput, { once: true });
   if (lifetime.aborted) startInput();
@@ -85886,7 +85900,7 @@ function isRecord10(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/typert-gateway-switch.ts
+// packages/plugin/src/typert-gateway-switch.ts
 var REMOTE_COMMAND_METHODS = ["execute", "list"];
 var LOCAL_ONLY_NAMESPACES = /* @__PURE__ */ new Set(["dynamicCordisRunner"]);
 var ALL_REMOTE_COMMANDS = { execute: true, list: true };
@@ -86124,11 +86138,11 @@ function normalizeTerminalEnvironment(endpoint, value) {
   return { ...value, maxBufferedBytes: 256 * 1024 };
 }
 
-// src/werift-rtc.ts
+// packages/plugin/src/werift-rtc.ts
 import { createSocket as createSocket4 } from "node:dgram";
 import { networkInterfaces as networkInterfaces2 } from "node:os";
 
-// src/native-rtc-helper.ts
+// packages/plugin/src/native-rtc-helper.ts
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname as dirname3, join as join4 } from "node:path";
@@ -86329,8 +86343,8 @@ var ExternalNativePeerConnection = class {
   request(method, payload) {
     if (this.closed) return Promise.reject(new Error("native rtc helper is closed"));
     const id6 = this.nextRequestId++;
-    const promise2 = new Promise((resolve9, reject) => {
-      this.pending.set(id6, { resolve: resolve9, reject });
+    const promise2 = new Promise((resolve10, reject) => {
+      this.pending.set(id6, { resolve: resolve10, reject });
     });
     this.write({ id: id6, method, payload });
     return promise2;
@@ -86654,7 +86668,7 @@ process.stdin.on('end', () => {
 })
 `;
 
-// src/werift-rtc.ts
+// packages/plugin/src/werift-rtc.ts
 var cachedFactory;
 var cachedWerift;
 var cachedNativeFactory;
@@ -87124,10 +87138,10 @@ function parseRouteTarget(value) {
 async function detectRouteHostIpv4(target3, timeoutMs) {
   const socket = createSocket4("udp4");
   try {
-    return await new Promise((resolve9, reject) => {
+    return await new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         cleanup();
-        resolve9(void 0);
+        resolve10(void 0);
       }, timeoutMs);
       const cleanup = () => {
         clearTimeout(timer2);
@@ -87141,7 +87155,7 @@ async function detectRouteHostIpv4(target3, timeoutMs) {
       socket.connect(target3.port, target3.host, () => {
         cleanup();
         const address2 = socket.address();
-        resolve9(typeof address2 === "string" ? void 0 : address2.address);
+        resolve10(typeof address2 === "string" ? void 0 : address2.address);
       });
     });
   } finally {
@@ -87197,7 +87211,7 @@ function isPrivate(ip) {
   return parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31;
 }
 
-// src/client-runtime.ts
+// packages/plugin/src/client-runtime.ts
 var ClientModeRuntime = class {
   constructor(config2, identities, server, typertGateway, logger2, host, rtcFactoryProvider = loadNodeRtcFactory, createWebSocket) {
     this.config = config2;
@@ -88207,11 +88221,11 @@ var ClientModeRuntime = class {
   }
 };
 
-// src/control-runtime.ts
+// packages/plugin/src/control-runtime.ts
 import { hostname as hostname4 } from "node:os";
 import { execFileSync as execFileSync2 } from "node:child_process";
 
-// src/pairing-contract.ts
+// packages/plugin/src/pairing-contract.ts
 var pairingDeviceSchema = external_exports.object({
   deviceId: external_exports.string().min(1).max(128),
   name: external_exports.string().max(128),
@@ -88261,7 +88275,7 @@ var savedPairingSchema = external_exports.object({
   localSaved: external_exports.boolean()
 }).strict();
 
-// src/identity-store.ts
+// packages/plugin/src/identity-store.ts
 import { createHash as createHash5 } from "node:crypto";
 import { chmod as chmod2, lstat, mkdir as mkdir3, readFile as readFile3, readdir, rename as rename2, rm as rm3, stat as stat2, unlink, writeFile as writeFile2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
@@ -88492,11 +88506,11 @@ function serializeStatId(value) {
 async function prepareDefaultIdentityDirectory(options = {}) {
   if (options.directory !== void 0) return options.directory;
   const env = options.env ?? process.env;
-  const home = env.DSH_HOME || join5(options.homeDirectory ?? homedir2(), ".dsh");
-  const source = join5(home, "remote");
-  const target3 = join5(home, "ds-harness-remote");
-  await mkdir3(home, { recursive: true, mode: 448 });
-  const lockDirectory = join5(home, ".ds-harness-remote-migration");
+  const home2 = env.DSH_HOME || join5(options.homeDirectory ?? homedir2(), ".dsh");
+  const source = join5(home2, "remote");
+  const target3 = join5(home2, "ds-harness-remote");
+  await mkdir3(home2, { recursive: true, mode: 448 });
+  const lockDirectory = join5(home2, ".ds-harness-remote-migration");
   await storageDirectoryStat(lockDirectory);
   await ensureDirectory(lockDirectory);
   return withIdentityLock(lockDirectory, async () => {
@@ -88583,9 +88597,9 @@ async function resetDefaultIdentityRoles(roles, serverUrl, deviceName, options =
       throw error62;
     }
     const env = options.env ?? process.env;
-    const home = env.DSH_HOME || join5(options.homeDirectory ?? homedir2(), ".dsh");
-    const source = join5(home, "remote");
-    const target3 = join5(home, "ds-harness-remote");
+    const home2 = env.DSH_HOME || join5(options.homeDirectory ?? homedir2(), ".dsh");
+    const source = join5(home2, "remote");
+    const target3 = join5(home2, "ds-harness-remote");
     const [old, current] = await Promise.all([storageDirectoryStat(source), storageDirectoryStat(target3)]);
     if (old === void 0 || current !== void 0) throw error62;
     await assertStorageIdle(source);
@@ -88901,7 +88915,7 @@ async function withIdentityLock(directory, operation) {
         "IDENTITY_LOCKED"
       );
     }
-    await new Promise((resolve9) => setTimeout(resolve9, delay));
+    await new Promise((resolve10) => setTimeout(resolve10, delay));
     delay = Math.min(delay * 2, LOCK_RETRY_MAX_MS);
   }
   try {
@@ -89092,7 +89106,7 @@ async function removeStaleTemporaries(directory) {
   }));
 }
 
-// src/control-stream.ts
+// packages/plugin/src/control-stream.ts
 var STATUS_STREAM_SAMPLE_INTERVAL_MS = 1500;
 var STATUS_STREAM_HEARTBEAT_INTERVAL_MS = 15e3;
 var STATUS_STREAM_RETRY_MS = 3e3;
@@ -89235,14 +89249,14 @@ var ControlStatusStream = class {
   }
 };
 
-// src/codex/domain.ts
+// packages/plugin/src/codex/domain.ts
 import { randomUUID as randomUUID13 } from "node:crypto";
 import { accessSync, constants as constants2, existsSync as existsSync2, readdirSync as readdirSync2, readFileSync, statSync as statSync2 } from "node:fs";
 import { readdir as readdir2, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
 import { basename as basename4, isAbsolute as isAbsolute3, join as join6, relative, resolve as resolve2 } from "node:path";
 
-// src/codex/app-server.ts
+// packages/plugin/src/codex/app-server.ts
 import { spawn as spawn2 } from "node:child_process";
 import { Buffer as Buffer2 } from "node:buffer";
 var APP_SERVER_REQUEST_TIMEOUT_MS = 6e4;
@@ -89313,15 +89327,15 @@ var CodexAppServerClient = class {
     const child = this.process;
     this.process = void 0;
     if (child === void 0 || child.exitCode !== null || child.killed) return;
-    await new Promise((resolve9) => {
+    await new Promise((resolve10) => {
       const timer2 = setTimeout(() => {
         child.kill("SIGKILL");
-        resolve9();
+        resolve10();
       }, 2e3);
       timer2.unref?.();
       child.once("exit", () => {
         clearTimeout(timer2);
-        resolve9();
+        resolve10();
       });
       child.kill("SIGTERM");
     });
@@ -89377,13 +89391,13 @@ var CodexAppServerClient = class {
   }
   request(method, params, timeoutMs) {
     const id6 = this.nextId++;
-    const result = new Promise((resolve9, reject) => {
+    const result = new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         this.pending.delete(id6);
         reject(new CodexAppServerError("CODEX_REQUEST_TIMEOUT", "Codex App Server request timed out."));
       }, timeoutMs);
       timer2.unref?.();
-      this.pending.set(id6, { resolve: resolve9, reject, timer: timer2 });
+      this.pending.set(id6, { resolve: resolve10, reject, timer: timer2 });
     });
     try {
       this.write({ id: id6, method, params });
@@ -89495,7 +89509,7 @@ function isRecord12(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/codex/method-policy.ts
+// packages/plugin/src/codex/method-policy.ts
 var id3 = external_exports.string().min(1).max(256);
 var cursor2 = external_exports.string().min(1).max(4096).nullable().optional();
 var textInput = external_exports.object({
@@ -89608,7 +89622,7 @@ function threadIdFromParams(params) {
   return typeof params.threadId === "string" ? params.threadId : void 0;
 }
 
-// src/compact-history.ts
+// packages/plugin/src/compact-history.ts
 var LIMIT = 512;
 var object2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var summary2 = (value) => {
@@ -89660,7 +89674,7 @@ function compactHistory(value) {
   return project(value);
 }
 
-// src/codex/history-preview.ts
+// packages/plugin/src/codex/history-preview.ts
 import { randomUUID as randomUUID12 } from "node:crypto";
 var object3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
 var details = /* @__PURE__ */ new WeakMap();
@@ -89723,7 +89737,7 @@ async function previewCall(peer, input4, invoke) {
   return preview;
 }
 
-// src/codex/peer-bridge.ts
+// packages/plugin/src/codex/peer-bridge.ts
 import { Buffer as Buffer3 } from "node:buffer";
 var streamOpenSchema = external_exports.object({
   streamId: external_exports.string().min(1).max(128),
@@ -90003,7 +90017,7 @@ function concatChunks(chunks, totalBytes) {
   return output2;
 }
 
-// src/codex/domain.ts
+// packages/plugin/src/codex/domain.ts
 var APPROVAL_TTL_MS = 5 * 6e4;
 var DEFAULT_RESTART_DELAYS_MS = [1e3, 2e3, 4e3, 8e3, 15e3];
 var CODEX_PAGE_LIMIT2 = 100;
@@ -91310,7 +91324,7 @@ function isUnmaterializedThreadError(error62) {
   return error62 instanceof RpcError && error62.code === CODEX_THREAD_UNMATERIALIZED;
 }
 
-// src/acp/adapters/session-models.ts
+// packages/plugin/src/acp/adapters/session-models.ts
 var AcpSessionModelState = class {
   constructor(backend) {
     this.backend = backend;
@@ -91389,7 +91403,7 @@ function record8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/acp/adapters/cursor-process.ts
+// packages/plugin/src/acp/adapters/cursor-process.ts
 import { spawn as spawn3 } from "node:child_process";
 import { Buffer as Buffer4 } from "node:buffer";
 var ACP_REQUEST_TIMEOUT_MS = 6e4;
@@ -91516,15 +91530,15 @@ var CursorAcpClient = class {
     const child = this.process;
     this.process = void 0;
     if (child === void 0 || child.exitCode !== null || child.killed) return;
-    await new Promise((resolve9) => {
+    await new Promise((resolve10) => {
       const timer2 = setTimeout(() => {
         child.kill("SIGKILL");
-        resolve9();
+        resolve10();
       }, 2e3);
       timer2.unref?.();
       child.once("exit", () => {
         clearTimeout(timer2);
-        resolve9();
+        resolve10();
       });
       child.kill("SIGTERM");
     });
@@ -91599,13 +91613,13 @@ var CursorAcpClient = class {
   }
   request(method, params, timeoutMs) {
     const id6 = this.nextId++;
-    const result = new Promise((resolve9, reject) => {
+    const result = new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         this.pending.delete(id6);
         reject(new CursorAcpError("CURSOR_REQUEST_TIMEOUT", "Cursor ACP request timed out."));
       }, timeoutMs);
       timer2.unref?.();
-      this.pending.set(id6, { resolve: resolve9, reject, timer: timer2 });
+      this.pending.set(id6, { resolve: resolve10, reject, timer: timer2 });
     });
     try {
       this.write({ jsonrpc: "2.0", id: id6, method, params });
@@ -91709,7 +91723,7 @@ function isRecord15(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/acp/history-events.ts
+// packages/plugin/src/acp/history-events.ts
 function acpHistoryEvents(messages, sessionId, provider) {
   const events = [];
   const tools = /* @__PURE__ */ new Map();
@@ -91827,7 +91841,7 @@ function acpHistoryEvents(messages, sessionId, provider) {
   return events;
 }
 
-// src/acp/adapters/isolated-process.ts
+// packages/plugin/src/acp/adapters/isolated-process.ts
 var IsolatedAcpClient = class {
   constructor(binary, logger2, options = {}, factory = () => new CursorAcpClient(
     binary,
@@ -92106,15 +92120,15 @@ var IsolatedAcpClient = class {
   }
 };
 
-// src/workspace-bridge.ts
+// packages/plugin/src/workspace-bridge.ts
 import { realpath as realpath2, lstat as lstat2, readdir as readdir3, open as open4, stat as stat4, watch } from "node:fs/promises";
 import { isAbsolute as isAbsolute5, join as join8, relative as relative2, resolve as resolve3 } from "node:path";
 
-// src/remote-terminal-controller.ts
+// packages/plugin/src/remote-terminal-controller.ts
 var import_headless = __toESM(require_xterm_headless(), 1);
 var import_addon_serialize = __toESM(require_addon_serialize(), 1);
 
-// src/remote-terminal-provider.ts
+// packages/plugin/src/remote-terminal-provider.ts
 import { spawn as spawn4 } from "node:child_process";
 import { access } from "node:fs/promises";
 import { constants as constants3 } from "node:fs";
@@ -92148,14 +92162,14 @@ async function discoverTerminalShells(provider, signal = new AbortController().s
     platform: process.platform === "win32" ? "windows" : "posix",
     defaultShell: process.platform === "win32" ? process.env.ComSpec : process.env.SHELL || userInfo().shell || void 0
   } : await provider.terminalEnvironment(signal);
-  const resolve9 = provider?.resolveExecutable?.bind(provider) ?? localExecutable;
+  const resolve10 = provider?.resolveExecutable?.bind(provider) ?? localExecutable;
   const preferred = profile(environment.defaultShell || (environment.platform === "windows" ? "cmd.exe" : "/bin/sh"));
-  preferred.path = await resolve9(preferred.path, void 0, signal);
+  preferred.path = await resolve10(preferred.path, void 0, signal);
   if (provider && !provider.terminalEnvironment) return [preferred];
   const candidates = ["zsh", "bash", "fish", "pwsh", "powershell", "cmd"];
   const found = await Promise.all(candidates.map(async (file2) => {
     try {
-      return { ...profile(file2), path: await resolve9(file2, void 0, signal) };
+      return { ...profile(file2), path: await resolve10(file2, void 0, signal) };
     } catch (error62) {
       if (error62 instanceof RpcError && error62.code === "TERMINAL_SHELL_UNAVAILABLE" || error62 instanceof Error && error62.name === "SubprocessExecutableNotFoundError") return void 0;
       throw error62;
@@ -92182,14 +92196,14 @@ function pipeTerminalSpawner() {
     output2.setEncoding("utf8");
     child.stdout.pipe(output2, { end: false });
     child.stderr.pipe(output2, { end: false });
-    const completed = new Promise((resolve9, reject) => {
+    const completed = new Promise((resolve10, reject) => {
       child.once("error", (error62) => {
         output2.destroy();
         reject(error62);
       });
       child.once("close", (exitCode) => {
         output2.end();
-        resolve9({ exitCode });
+        resolve10({ exitCode });
       });
     });
     void completed.catch(() => void 0);
@@ -92198,8 +92212,8 @@ function pipeTerminalSpawner() {
     };
     spec.signal.addEventListener("abort", abort, { once: true });
     try {
-      await new Promise((resolve9, reject) => {
-        child.once("spawn", resolve9);
+      await new Promise((resolve10, reject) => {
+        child.once("spawn", resolve10);
         child.once("error", reject);
       });
       spec.signal.throwIfAborted();
@@ -92259,7 +92273,7 @@ function subprocessTerminalSpawner(subprocess) {
   }, { shells: (signal) => discoverTerminalShells(subprocess, signal) });
 }
 
-// src/remote-terminal-controller.ts
+// packages/plugin/src/remote-terminal-controller.ts
 var MAX_INPUT_BYTES = 64 * 1024;
 var MAX_COLS = 240;
 var MAX_ROWS = 100;
@@ -92312,8 +92326,8 @@ var TerminalFollower = class {
           this.bytes -= next.bytes;
           yield next.value;
         } else if (this.finished) break;
-        else await new Promise((resolve9) => {
-          this.wake = resolve9;
+        else await new Promise((resolve10) => {
+          this.wake = resolve10;
         });
       }
       if (this.failure) throw this.failure;
@@ -92394,7 +92408,7 @@ var OwnedTerminal = class {
           start = end;
           await this.enqueue(async () => {
             if (this.disposed) return;
-            await new Promise((resolve9) => this.screen.write(data2, resolve9));
+            await new Promise((resolve10) => this.screen.write(data2, resolve10));
             this.sequence++;
             this.emit({ type: "output", sequence: this.sequence, data: data2 });
           });
@@ -92514,9 +92528,9 @@ var RemoteTerminalState = class {
   }
 };
 var RemoteTerminalController = class {
-  constructor(shared, spawn7, enabled, scopeError) {
+  constructor(shared, spawn8, enabled, scopeError) {
     this.shared = shared;
-    this.spawn = spawn7;
+    this.spawn = spawn8;
     this.enabled = enabled;
     this.scopeError = scopeError;
   }
@@ -92699,7 +92713,7 @@ function dimension(value, max) {
   return value;
 }
 
-// src/workspace-bridge.ts
+// packages/plugin/src/workspace-bridge.ts
 var MAX_READ_BYTES = 4 * 1024 * 1024;
 var WorkspaceBridgeState = class extends RemoteTerminalState {
 };
@@ -92721,7 +92735,7 @@ var AsyncQueue = class {
     const value = this.values.shift();
     if (value !== void 0) return Promise.resolve({ done: false, value });
     if (this.ended) return Promise.resolve({ done: true, value: void 0 });
-    return new Promise((resolve9) => this.waiters.push(resolve9));
+    return new Promise((resolve10) => this.waiters.push(resolve10));
   }
   [Symbol.asyncIterator]() {
     return this;
@@ -92931,14 +92945,14 @@ function readLimit(args) {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? Math.min(value, MAX_READ_BYTES) : MAX_READ_BYTES;
 }
 
-// src/codex/session-id.ts
+// packages/plugin/src/codex/session-id.ts
 function parseCodexSessionId(value) {
   if (typeof value !== "string") return void 0;
   const match = /^codex:([A-Za-z0-9][A-Za-z0-9._-]{0,255})$/.exec(value);
   return match === null ? void 0 : { sessionId: value, threadId: match[1] };
 }
 
-// src/terminal-policy.ts
+// packages/plugin/src/terminal-policy.ts
 var TERMINAL_CALLS = /* @__PURE__ */ new Set([
   "terminal/environment",
   "terminal/shells",
@@ -93015,7 +93029,7 @@ var TerminalPolicy = class _TerminalPolicy {
   }
 };
 
-// src/acp/workspace-tools.ts
+// packages/plugin/src/acp/workspace-tools.ts
 var AcpWorkspaceTools = class {
   constructor(bridge, terminal) {
     this.bridge = bridge;
@@ -93053,16 +93067,16 @@ var AcpWorkspaceTools = class {
   }
 };
 
-// src/acp/gateway.ts
+// packages/plugin/src/acp/gateway.ts
 import { randomUUID as randomUUID15 } from "node:crypto";
 import { readdir as readdir4, realpath as realpath5, stat as stat5 } from "node:fs/promises";
 import { homedir as homedir6 } from "node:os";
 import { basename as basename6, isAbsolute as isAbsolute7, join as join12, relative as relative4, resolve as resolve5 } from "node:path";
 
-// src/acp/adapters/claude-process.ts
+// packages/plugin/src/acp/adapters/claude-process.ts
 import { Buffer as Buffer5 } from "node:buffer";
 
-// src/acp/adapters/claude-history.ts
+// packages/plugin/src/acp/adapters/claude-history.ts
 function claudeHistoryEvents(messages, sessionId, provider = "claude") {
   const events = [];
   const tools = /* @__PURE__ */ new Map();
@@ -93187,7 +93201,7 @@ function claudeHistoryEvents(messages, sessionId, provider = "claude") {
   return events;
 }
 
-// src/acp/adapters/claude-process.ts
+// packages/plugin/src/acp/adapters/claude-process.ts
 var ClaudeAcpClient = class extends CursorAcpClient {
   live = /* @__PURE__ */ new Map();
   loads = /* @__PURE__ */ new Map();
@@ -93310,7 +93324,7 @@ var ClaudeAcpClient = class extends CursorAcpClient {
   }
 };
 
-// src/acp/adapters/hermes-process.ts
+// packages/plugin/src/acp/adapters/hermes-process.ts
 var HERMES_ACP_COMMAND = "hermes";
 var HERMES_ACP_ARGS = ["acp"];
 var HermesAcpClient = class extends ClaudeAcpClient {
@@ -93319,11 +93333,11 @@ var HermesAcpClient = class extends ClaudeAcpClient {
   }
 };
 
-// src/acp/adapters/pi-process.ts
+// packages/plugin/src/acp/adapters/pi-process.ts
 var PiAcpClient = class extends IsolatedAcpClient {
 };
 
-// src/acp/adapters/antigravity/models.ts
+// packages/plugin/src/acp/adapters/antigravity/models.ts
 import { execFile } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
 var exec = promisify2(execFile);
@@ -93381,7 +93395,7 @@ function agySelectionArgs(catalog, modelId, effort) {
   };
 }
 
-// src/acp/adapters/antigravity/image-store.ts
+// packages/plugin/src/acp/adapters/antigravity/image-store.ts
 import { promises as fs, realpathSync as realpathSync2, constants as constants4 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join9, basename as basename5 } from "node:path";
@@ -93483,12 +93497,12 @@ async function readAgyImage(sessionId, path, root2 = AGY_IMAGE_ROOT) {
   }
 }
 
-// src/acp/adapters/antigravity-process.ts
+// packages/plugin/src/acp/adapters/antigravity-process.ts
 import { spawn as spawn5 } from "node:child_process";
 import { Buffer as Buffer6 } from "node:buffer";
 import { existsSync as existsSync3 } from "node:fs";
 
-// src/acp/adapters/antigravity/transcript-watcher.ts
+// packages/plugin/src/acp/adapters/antigravity/transcript-watcher.ts
 import { promises as fs2 } from "node:fs";
 import { join as join10 } from "node:path";
 import { EventEmitter as EventEmitter2 } from "node:events";
@@ -93632,7 +93646,7 @@ var TranscriptWatcher = class extends EventEmitter2 {
   }
 };
 
-// src/acp/adapters/antigravity-process.ts
+// packages/plugin/src/acp/adapters/antigravity-process.ts
 var ACP_PROMPT_TIMEOUT_MS2 = 10 * 6e4;
 var ACP_START_TIMEOUT_MS2 = 2e4;
 var MAX_STDERR_CAPTURE_BYTES3 = 4 * 1024;
@@ -93937,15 +93951,15 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
     const child = this.process;
     this.process = void 0;
     if (child === void 0 || child.exitCode !== null || child.killed) return;
-    await new Promise((resolve9) => {
+    await new Promise((resolve10) => {
       const timer2 = setTimeout(() => {
         child.kill("SIGKILL");
-        resolve9();
+        resolve10();
       }, 2e3);
       timer2.unref?.();
       child.once("exit", () => {
         clearTimeout(timer2);
-        resolve9();
+        resolve10();
       });
       child.kill("SIGTERM");
     });
@@ -93970,7 +93984,7 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
     this.stderrBytes = 0;
     let initResolved = false;
     let rejectInit;
-    const initPromise = new Promise((resolve9, reject) => {
+    const initPromise = new Promise((resolve10, reject) => {
       rejectInit = reject;
       const timer2 = setTimeout(() => {
         if (!initResolved) {
@@ -93988,7 +94002,7 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
               this.activeConversationId = conversationId;
               this.attachWatcher(conversationId);
             }
-            resolve9();
+            resolve10();
           }
         });
       };
@@ -94047,7 +94061,7 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
     }
     const selected = this.selections.get(sessionId);
     if (selected) this.emitNotification("session/update", { sessionId, update: { sessionUpdate: "model_selection", selected } });
-    return new Promise((resolve9, reject) => {
+    return new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         if (this.currentPromptPending) {
           this.currentPromptPending = void 0;
@@ -94055,7 +94069,7 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
         }
       }, timeoutMs);
       timer2.unref?.();
-      this.currentPromptPending = { sessionId, resolve: resolve9, reject, timer: timer2 };
+      this.currentPromptPending = { sessionId, resolve: resolve10, reject, timer: timer2 };
       const payload = {
         event: "user",
         message: { content: promptText }
@@ -94220,12 +94234,12 @@ function withoutSelectionArgs(args) {
   return filtered;
 }
 
-// src/acp/adapters/opencode-process.ts
+// packages/plugin/src/acp/adapters/opencode-process.ts
 import { spawn as spawn6 } from "node:child_process";
 import { Buffer as Buffer7 } from "node:buffer";
 import { realpath as realpath4 } from "node:fs/promises";
 
-// src/acp/adapters/opencode-native-api.ts
+// packages/plugin/src/acp/adapters/opencode-native-api.ts
 import { randomBytes as randomBytes12 } from "node:crypto";
 import { createServer as createServer3 } from "node:net";
 import { realpath as realpath3 } from "node:fs/promises";
@@ -94316,12 +94330,12 @@ var OpencodeNativeApi = class {
 };
 async function opencodeLoopbackPort() {
   const server = createServer3();
-  await new Promise((resolve9, reject) => {
+  await new Promise((resolve10, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve9());
+    server.listen(0, "127.0.0.1", () => resolve10());
   });
   const address2 = server.address();
-  await new Promise((resolve9, reject) => server.close((error62) => error62 ? reject(error62) : resolve9()));
+  await new Promise((resolve10, reject) => server.close((error62) => error62 ? reject(error62) : resolve10()));
   if (!address2 || typeof address2 === "string") throw unavailable();
   return address2.port;
 }
@@ -94340,7 +94354,7 @@ function unavailable() {
   return new RpcError("OPENCODE_ARCHIVE_UNAVAILABLE", "OpenCode did not confirm the archive operation. Check the Host OpenCode version and retry after refreshing its session list.");
 }
 
-// src/acp/adapters/opencode-process.ts
+// packages/plugin/src/acp/adapters/opencode-process.ts
 var ACP_REQUEST_TIMEOUT_MS2 = 6e4;
 var ACP_PROMPT_TIMEOUT_MS3 = 10 * 6e4;
 var ACP_START_TIMEOUT_MS3 = 2e4;
@@ -94579,15 +94593,15 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
       await history;
       return;
     }
-    await Promise.all([history, new Promise((resolve9) => {
+    await Promise.all([history, new Promise((resolve10) => {
       const timer2 = setTimeout(() => {
         child.kill("SIGKILL");
-        resolve9();
+        resolve10();
       }, 2e3);
       timer2.unref?.();
       child.once("exit", () => {
         clearTimeout(timer2);
-        resolve9();
+        resolve10();
       });
       child.kill("SIGTERM");
     })]);
@@ -94666,13 +94680,13 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
   }
   request(method, params, timeoutMs) {
     const id6 = this.nextId++;
-    const result = new Promise((resolve9, reject) => {
+    const result = new Promise((resolve10, reject) => {
       const timer2 = setTimeout(() => {
         this.pending.delete(id6);
         reject(new OpencodeAcpError("OPENCODE_REQUEST_TIMEOUT", "OpenCode ACP request timed out."));
       }, timeoutMs);
       timer2.unref?.();
-      this.pending.set(id6, { resolve: resolve9, reject, timer: timer2 });
+      this.pending.set(id6, { resolve: resolve10, reject, timer: timer2 });
     });
     try {
       this.write({ jsonrpc: "2.0", id: id6, method, params });
@@ -94784,7 +94798,7 @@ function isRecord17(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/acp/method-policy.ts
+// packages/plugin/src/acp/method-policy.ts
 var id5 = external_exports.string().min(1).max(256);
 var cwd = external_exports.string().min(1).max(4096);
 var mode = external_exports.enum(["agent", "plan", "ask"]);
@@ -94890,7 +94904,7 @@ function isSessionMutation(method) {
   return method === "session/prompt" || method === "session/cancel" || method === "dsh/selectModel" || method === "dsh/selectPermission" || method === "dsh/toolCall";
 }
 
-// src/acp/adapters/antigravity/transcript-loader.ts
+// packages/plugin/src/acp/adapters/antigravity/transcript-loader.ts
 import { promises as fs3 } from "node:fs";
 import { isAbsolute as isAbsolute6, join as join11, relative as relative3, resolve as resolve4, sep } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -95198,7 +95212,7 @@ async function transcriptPath(baseDir, conversationId) {
   }
 }
 
-// src/acp/peer-bridge.ts
+// packages/plugin/src/acp/peer-bridge.ts
 import { Buffer as Buffer8 } from "node:buffer";
 var streamOpenSchema2 = external_exports.object({
   streamId: external_exports.string().min(1).max(128),
@@ -95550,7 +95564,7 @@ function concatChunks2(chunks, totalBytes) {
   return output2;
 }
 
-// src/acp/gateway.ts
+// packages/plugin/src/acp/gateway.ts
 var APPROVAL_TTL_MS2 = 5 * 6e4;
 var BACKEND_STABLE_MS = 3e4;
 var DEFAULT_RESTART_DELAYS_MS2 = [1e3, 2e3, 4e3, 8e3, 15e3];
@@ -96145,8 +96159,8 @@ var AcpRemoteGateway = class {
     const readEpoch = ++this.historyEpoch;
     const previous = this.backendHistoryChains.get(backend) ?? Promise.resolve();
     let releaseQueue;
-    const currentTurn = new Promise((resolve9) => {
-      releaseQueue = resolve9;
+    const currentTurn = new Promise((resolve10) => {
+      releaseQueue = resolve10;
     });
     const nextChain = previous.then(() => currentTurn, () => currentTurn);
     this.backendHistoryChains.set(backend, nextChain);
@@ -96777,8 +96791,8 @@ var AcpRemoteGateway = class {
     }
   }
   async listDirectory(path) {
-    const home = homedir6();
-    const target3 = path.trim() === "~" || path.trim() === "" ? home : path.startsWith("~/") ? join12(home, path.slice(2)) : path;
+    const home2 = homedir6();
+    const target3 = path.trim() === "~" || path.trim() === "" ? home2 : path.startsWith("~/") ? join12(home2, path.slice(2)) : path;
     const canonical = await this.requireExistingDirectory(isAbsolute7(target3) ? target3 : resolve5(target3));
     const names = await readdir4(canonical);
     const entries = [];
@@ -96798,8 +96812,8 @@ var AcpRemoteGateway = class {
     }
     return {
       path: canonical,
-      home,
-      crumbs: buildCrumbs(canonical, home),
+      home: home2,
+      crumbs: buildCrumbs(canonical, home2),
       entries,
       truncated
     };
@@ -96876,18 +96890,18 @@ function sanitizeSessionResult(value) {
   }
   return Object.keys(next).length > 0 ? next : value;
 }
-function buildCrumbs(path, home) {
+function buildCrumbs(path, home2) {
   const crumbs2 = [];
   let current = path;
   while (true) {
     crumbs2.unshift({
-      name: current === home ? "~" : basename6(current) || current,
+      name: current === home2 ? "~" : basename6(current) || current,
       path: current,
       hidden: false
     });
     const parent = resolve5(current, "..");
     if (parent === current) break;
-    if (home !== "" && relative4(home, current) === "" && current !== home) break;
+    if (home2 !== "" && relative4(home2, current) === "" && current !== home2) break;
     current = parent;
     if (crumbs2.length >= 32) break;
   }
@@ -96933,7 +96947,7 @@ function isRecord19(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/acp/backend-installer.ts
+// packages/plugin/src/acp/backend-installer.ts
 import { execFile as execFile3, execFileSync } from "node:child_process";
 import { existsSync as existsSync4, constants as constants5, accessSync as accessSync2, statSync as statSync3 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
@@ -96991,12 +97005,12 @@ var BUILTIN_ACP_SPECS = Object.freeze({
 function isBuiltinAcpBackend(id6) {
   return Object.prototype.hasOwnProperty.call(BUILTIN_ACP_SPECS, id6);
 }
-function defaultCheckExecutable(candidate, platform3 = process.platform) {
+function defaultCheckExecutable(candidate, platform4 = process.platform) {
   try {
     if (!existsSync4(candidate)) return false;
     const stat10 = statSync3(candidate);
     if (!stat10.isFile()) return false;
-    if (platform3 === "win32") return true;
+    if (platform4 === "win32") return true;
     accessSync2(candidate, constants5.X_OK);
     return true;
   } catch {
@@ -97005,7 +97019,7 @@ function defaultCheckExecutable(candidate, platform3 = process.platform) {
 }
 var cachedNpmPrefix;
 var npmPrefixDiscovered = false;
-function discoverSystemNpmPrefix(platform3 = process.platform) {
+function discoverSystemNpmPrefix(platform4 = process.platform) {
   if (npmPrefixDiscovered) return cachedNpmPrefix;
   npmPrefixDiscovered = true;
   const npmCli = findNodeNpmCli();
@@ -97027,38 +97041,38 @@ function discoverSystemNpmPrefix(platform3 = process.platform) {
   return void 0;
 }
 function candidateBinaryPaths(id6, options = {}) {
-  const platform3 = options.platform ?? process.platform;
-  const pJoin = platform3 === "win32" ? win32.join : posix.join;
+  const platform4 = options.platform ?? process.platform;
+  const pJoin = platform4 === "win32" ? win32.join : posix.join;
   const env = options.env ?? process.env;
-  const home = options.homedir ?? homedir7();
-  const localAppData = env.LOCALAPPDATA ?? (platform3 === "win32" ? pJoin(home, "AppData", "Local") : "");
-  const appData = env.APPDATA ?? (platform3 === "win32" ? pJoin(home, "AppData", "Roaming") : "");
-  const programFiles = env.ProgramFiles ?? (platform3 === "win32" ? "C:\\Program Files" : "");
-  const programFilesX86 = env["ProgramFiles(x86)"] ?? (platform3 === "win32" ? "C:\\Program Files (x86)" : "");
+  const home2 = options.homedir ?? homedir7();
+  const localAppData = env.LOCALAPPDATA ?? (platform4 === "win32" ? pJoin(home2, "AppData", "Local") : "");
+  const appData = env.APPDATA ?? (platform4 === "win32" ? pJoin(home2, "AppData", "Roaming") : "");
+  const programFiles = env.ProgramFiles ?? (platform4 === "win32" ? "C:\\Program Files" : "");
+  const programFilesX86 = env["ProgramFiles(x86)"] ?? (platform4 === "win32" ? "C:\\Program Files (x86)" : "");
   const candidates = [];
   const npmBackends = /* @__PURE__ */ new Set(["codex", "claude", "pi", "opencode"]);
   const npmBinDirs = [];
   if (npmBackends.has(id6)) {
-    const resolvedPrefix = options.npmPrefix ?? discoverSystemNpmPrefix(platform3);
+    const resolvedPrefix = options.npmPrefix ?? discoverSystemNpmPrefix(platform4);
     if (resolvedPrefix) {
-      npmBinDirs.push(platform3 === "win32" ? resolvedPrefix : pJoin(resolvedPrefix, "bin"));
+      npmBinDirs.push(platform4 === "win32" ? resolvedPrefix : pJoin(resolvedPrefix, "bin"));
     }
-    if (platform3 === "win32") {
+    if (platform4 === "win32") {
       if (appData) npmBinDirs.push(pJoin(appData, "npm"));
       npmBinDirs.push("D:\\npm-global", "C:\\npm-global");
     } else {
-      npmBinDirs.push(pJoin(home, ".npm-global", "bin"), "/usr/local/bin", "/opt/homebrew/bin");
+      npmBinDirs.push(pJoin(home2, ".npm-global", "bin"), "/usr/local/bin", "/opt/homebrew/bin");
     }
   }
-  if (platform3 === "win32") {
+  if (platform4 === "win32") {
     switch (id6) {
       case "hermes":
         candidates.push(
           "D:\\Hermes\\bin\\hermes.exe",
           "C:\\Hermes\\bin\\hermes.exe",
           pJoin(localAppData, "Hermes", "bin", "hermes.exe"),
-          pJoin(home, ".hermes", "bin", "hermes.exe"),
-          pJoin(home, "hermes-agent", ".hermes", "bin", "hermes.exe")
+          pJoin(home2, ".hermes", "bin", "hermes.exe"),
+          pJoin(home2, "hermes-agent", ".hermes", "bin", "hermes.exe")
         );
         break;
       case "cursor":
@@ -97069,8 +97083,8 @@ function candidateBinaryPaths(id6, options = {}) {
           pJoin(programFilesX86, "Cursor", "resources", "app", "bin", "agent.cmd"),
           "D:\\Program Files\\Cursor\\resources\\app\\bin\\agent.cmd",
           "D:\\Cursor\\resources\\app\\bin\\agent.cmd",
-          pJoin(home, ".local", "bin", "agent.cmd"),
-          pJoin(home, ".local", "bin", "agent.exe")
+          pJoin(home2, ".local", "bin", "agent.cmd"),
+          pJoin(home2, ".local", "bin", "agent.exe")
         );
         break;
       case "antigravity":
@@ -97078,7 +97092,7 @@ function candidateBinaryPaths(id6, options = {}) {
           pJoin(localAppData, "Programs", "Antigravity", "agy.exe"),
           pJoin(localAppData, "antigravity", "bin", "agy.exe"),
           pJoin(programFiles, "Antigravity", "agy.exe"),
-          pJoin(home, ".local", "bin", "agy.exe")
+          pJoin(home2, ".local", "bin", "agy.exe")
         );
         break;
       case "codex":
@@ -97098,7 +97112,7 @@ function candidateBinaryPaths(id6, options = {}) {
         break;
       case "opencode":
         candidates.push(
-          pJoin(home, ".opencode", "bin", "opencode.exe"),
+          pJoin(home2, ".opencode", "bin", "opencode.exe"),
           pJoin(localAppData, "opencode", "bin", "opencode.exe")
         );
         for (const dir of npmBinDirs) {
@@ -97112,8 +97126,8 @@ function candidateBinaryPaths(id6, options = {}) {
         candidates.push(
           "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex",
           "/Applications/ChatGPT.app/Contents/Resources/codex",
-          pJoin(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "codex"),
-          pJoin(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex")
+          pJoin(home2, "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "codex"),
+          pJoin(home2, "Applications", "ChatGPT.app", "Contents", "Resources", "codex")
         );
         for (const dir of npmBinDirs) {
           candidates.push(pJoin(dir, "codex"));
@@ -97121,18 +97135,18 @@ function candidateBinaryPaths(id6, options = {}) {
         break;
       case "cursor":
         candidates.push(
-          pJoin(home, ".local", "bin", "agent"),
+          pJoin(home2, ".local", "bin", "agent"),
           "/Applications/Cursor.app/Contents/MacOS/agent",
           "/Applications/Cursor.app/Contents/Resources/app/bin/agent",
-          pJoin(home, "Applications", "Cursor.app", "Contents", "Resources", "app", "bin", "agent")
+          pJoin(home2, "Applications", "Cursor.app", "Contents", "Resources", "app", "bin", "agent")
         );
         break;
       case "antigravity":
         candidates.push(
-          pJoin(home, ".local", "bin", "agy"),
+          pJoin(home2, ".local", "bin", "agy"),
           "/Applications/Antigravity.app/Contents/MacOS/agy",
           "/Applications/Antigravity.app/Contents/Resources/bin/agy",
-          pJoin(home, "Applications", "Antigravity.app", "Contents", "Resources", "bin", "agy")
+          pJoin(home2, "Applications", "Antigravity.app", "Contents", "Resources", "bin", "agy")
         );
         break;
       case "pi":
@@ -97147,8 +97161,8 @@ function candidateBinaryPaths(id6, options = {}) {
         break;
       case "opencode":
         candidates.push(
-          pJoin(home, ".opencode", "bin", "opencode"),
-          pJoin(home, ".local", "bin", "opencode")
+          pJoin(home2, ".opencode", "bin", "opencode"),
+          pJoin(home2, ".local", "bin", "opencode")
         );
         for (const dir of npmBinDirs) {
           candidates.push(pJoin(dir, "opencode"));
@@ -97156,8 +97170,8 @@ function candidateBinaryPaths(id6, options = {}) {
         break;
       case "hermes":
         candidates.push(
-          pJoin(home, ".hermes", "bin", "hermes"),
-          pJoin(home, ".local", "bin", "hermes"),
+          pJoin(home2, ".hermes", "bin", "hermes"),
+          pJoin(home2, ".local", "bin", "hermes"),
           "/usr/local/bin/hermes",
           "/opt/homebrew/bin/hermes"
         );
@@ -97166,17 +97180,17 @@ function candidateBinaryPaths(id6, options = {}) {
   }
   return [...new Set(candidates.filter((p) => typeof p === "string" && p.trim().length > 0))];
 }
-function lookupSystemPath(command, platform3 = process.platform) {
+function lookupSystemPath(command, platform4 = process.platform) {
   try {
-    const probe = platform3 === "win32" ? "where" : "which";
+    const probe = platform4 === "win32" ? "where" : "which";
     const output2 = execFileSync(probe, [command], {
       stdio: ["ignore", "pipe", "ignore"],
       encoding: "utf8",
       timeout: 5e3
     });
     const firstLine = output2.split(/\r?\n/).find((line) => line.trim().length > 0);
-    if (firstLine && defaultCheckExecutable(firstLine.trim(), platform3)) {
-      return platform3 === "win32" ? win32.resolve(firstLine.trim()) : posix.resolve(firstLine.trim());
+    if (firstLine && defaultCheckExecutable(firstLine.trim(), platform4)) {
+      return platform4 === "win32" ? win32.resolve(firstLine.trim()) : posix.resolve(firstLine.trim());
     }
     return void 0;
   } catch {
@@ -97184,12 +97198,12 @@ function lookupSystemPath(command, platform3 = process.platform) {
   }
 }
 function findExistingBinary(id6, options = {}) {
-  const platform3 = options.platform ?? process.platform;
-  const check2 = options.checkExecutable ?? ((path) => defaultCheckExecutable(path, platform3));
+  const platform4 = options.platform ?? process.platform;
+  const check2 = options.checkExecutable ?? ((path) => defaultCheckExecutable(path, platform4));
   const candidates = candidateBinaryPaths(id6, options);
   for (const candidate of candidates) {
     if (check2(candidate)) {
-      return platform3 === "win32" ? win32.resolve(candidate) : posix.resolve(candidate);
+      return platform4 === "win32" ? win32.resolve(candidate) : posix.resolve(candidate);
     }
   }
   const defaultCommands = {
@@ -97202,7 +97216,7 @@ function findExistingBinary(id6, options = {}) {
     hermes: "hermes"
   };
   const defaultCmd = defaultCommands[id6] ?? id6;
-  const fromPath = lookupSystemPath(defaultCmd, platform3);
+  const fromPath = lookupSystemPath(defaultCmd, platform4);
   if (fromPath && check2(fromPath)) {
     return fromPath;
   }
@@ -97240,10 +97254,10 @@ async function installOrConfigureBackend(backendId, options = {}) {
       downloadUrl: spec.downloadUrl
     };
   }
-  const platform3 = options.platform ?? process.platform;
+  const platform4 = options.platform ?? process.platform;
   const timeoutMs = options.timeoutMs ?? 12e4;
   const npmCli = options.npmCliPath ?? findNodeNpmCli();
-  if (!npmCli && platform3 === "win32") {
+  if (!npmCli && platform4 === "win32") {
     throw new Error("Node package manager (npm-cli.js) could not be located on this host.");
   }
   const fileToExec = npmCli ? process.execPath : "npm";
@@ -97271,7 +97285,7 @@ async function installOrConfigureBackend(backendId, options = {}) {
   throw new Error(`Installation of ${spec.name} completed but executable could not be verified.`);
 }
 
-// src/control-runtime.ts
+// packages/plugin/src/control-runtime.ts
 var PluginControlRuntime = class {
   constructor(config2, identityDirectory, settings, client, host, switchServer, updates, useDefaultStorage = false) {
     this.config = config2;
@@ -97897,7 +97911,7 @@ function fail5(error62) {
   };
 }
 
-// src/logging.ts
+// packages/plugin/src/logging.ts
 var levels = ["debug", "info", "warn", "error"];
 var secretKey = /authorization|cookie|token|secret|private|shared|ciphertext|payload|prompt|source|workspace|output|registrationCode|deviceCode/i;
 var SafeLogger = class {
@@ -97931,7 +97945,7 @@ function redact(value, key = "") {
   return Object.fromEntries(Object.entries(value).map(([childKey, child]) => [childKey, redact(child, childKey)]));
 }
 
-// src/host-pairing.ts
+// packages/plugin/src/host-pairing.ts
 import { createHash as createHash7, createHmac as createHmac6, createPrivateKey as createPrivateKey4, createPublicKey as createPublicKey2, diffieHellman as diffieHellman2, hkdfSync, randomBytes as randomBytes13, createCipheriv as createCipheriv5, createDecipheriv as createDecipheriv4 } from "node:crypto";
 import { join as join14 } from "node:path";
 import { rm as rm4 } from "node:fs/promises";
@@ -98159,7 +98173,7 @@ var HostPairing = class {
   }
 };
 
-// src/workspace-upload.ts
+// packages/plugin/src/workspace-upload.ts
 import { randomUUID as randomUUID16 } from "node:crypto";
 import { constants as constants6 } from "node:fs";
 import { link, lstat as lstat3, open as open5, realpath as realpath6, stat as stat6, unlink as unlink2 } from "node:fs/promises";
@@ -98356,7 +98370,7 @@ function validName(name2) {
   return Buffer.byteLength(name2, "utf8") <= 220 && name2 !== "." && name2 !== ".." && !/[/\\\x00-\x1f\x7f<>:"|?*]/u.test(name2) && !/[. ]$/u.test(name2) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(name2) && !name2.startsWith(".dsh-upload-");
 }
 
-// src/workspace-upload-authority.ts
+// packages/plugin/src/workspace-upload-authority.ts
 function workspaceUploadRootResolver(gateway, supportsHarnessSessions, codex, acp) {
   return async (sessionId, signal) => {
     signal.throwIfAborted();
@@ -98377,7 +98391,7 @@ function unavailable2() {
   return new RpcError("UPLOAD_WORKSPACE_UNAVAILABLE", "The session workspace is unavailable.");
 }
 
-// src/connection-controller.ts
+// packages/plugin/src/connection-controller.ts
 var ConnectionController = class {
   constructor(identities, createRouter, logger2) {
     this.identities = identities;
@@ -98592,7 +98606,107 @@ function shortId2(value) {
   return value.length <= 12 ? value : `${value.slice(0, 8)}\u2026${value.slice(-4)}`;
 }
 
-// src/rpc-router.ts
+// packages/plugin/src/remote-direct-contract.ts
+var auditSchema = external_exports.object({
+  purpose: external_exports.string().min(1).max(160),
+  opId: external_exports.string().max(120).optional()
+}).strict();
+var FS_CHUNK_BYTES = 128 * 1024;
+var FS_CHUNK_BASE64_MAX = Math.ceil(FS_CHUNK_BYTES / 3) * 4 + 8;
+var IMAGE_READ_MAX_BYTES = 10 * 1024 * 1024;
+var DIRECT_FILE_MAX_BYTES = 500 * 1024 * 1024;
+var RELAY_FILE_MAX_BYTES = 50 * 1024 * 1024;
+var fsRootsParams = external_exports.object({ audit: auditSchema }).strict();
+var fsListParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  sort: external_exports.enum(["name", "mtime", "size"]).optional(),
+  order: external_exports.enum(["asc", "desc"]).optional(),
+  includeHidden: external_exports.boolean().optional(),
+  limit: external_exports.number().int().min(1).max(2e3).optional(),
+  cursor: external_exports.number().int().min(0).optional(),
+  audit: auditSchema
+}).strict();
+var fsStatParams = external_exports.object({ path: external_exports.string().min(1).max(4096), audit: auditSchema }).strict();
+var fsSearchParams = external_exports.object({
+  root: external_exports.string().min(1).max(4096),
+  glob: external_exports.string().max(512).optional(),
+  query: external_exports.string().max(512).optional(),
+  maxResults: external_exports.number().int().min(1).max(500).optional(),
+  maxDepth: external_exports.number().int().min(1).max(20).optional(),
+  audit: auditSchema
+}).strict();
+var fsReadTextParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  startLine: external_exports.number().int().min(1).optional(),
+  lineCount: external_exports.number().int().min(1).max(5e3).optional(),
+  maxBytes: external_exports.number().int().min(1).max(2 * 1024 * 1024).optional(),
+  audit: auditSchema
+}).strict();
+var fsReadChunkParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  offset: external_exports.number().int().min(0),
+  length: external_exports.number().int().min(1).max(FS_CHUNK_BYTES),
+  expectedVersion: external_exports.string().max(128).optional(),
+  audit: auditSchema
+}).strict();
+var fsWriteOpenParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  totalBytes: external_exports.number().int().min(0).max(DIRECT_FILE_MAX_BYTES),
+  overwrite: external_exports.boolean(),
+  createParents: external_exports.boolean().optional(),
+  audit: auditSchema
+}).strict();
+var fsWriteChunkParams = external_exports.object({
+  uploadId: external_exports.string().min(1).max(120),
+  offset: external_exports.number().int().min(0),
+  dataBase64: external_exports.string().max(FS_CHUNK_BASE64_MAX)
+}).strict();
+var fsWriteCommitParams = external_exports.object({ uploadId: external_exports.string().min(1).max(120) }).strict();
+var fsWriteAbortParams = fsWriteCommitParams;
+var fsMkdirParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  recursive: external_exports.boolean().optional(),
+  audit: auditSchema
+}).strict();
+var fsMoveParams = external_exports.object({
+  fromPath: external_exports.string().min(1).max(4096),
+  toPath: external_exports.string().min(1).max(4096),
+  overwrite: external_exports.boolean(),
+  audit: auditSchema
+}).strict();
+var fsDeleteParams = external_exports.object({
+  path: external_exports.string().min(1).max(4096),
+  recursive: external_exports.boolean().optional(),
+  audit: auditSchema
+}).strict();
+var execRunParams = external_exports.object({
+  command: external_exports.string().min(1).max(4096),
+  cwd: external_exports.string().max(4096).optional(),
+  timeoutMs: external_exports.number().int().min(100).max(12e4).optional(),
+  audit: auditSchema
+}).strict();
+var fsMethodSchemas = {
+  "mesh.fs.roots": fsRootsParams,
+  "mesh.fs.list": fsListParams,
+  "mesh.fs.stat": fsStatParams,
+  "mesh.fs.search": fsSearchParams,
+  "mesh.fs.readText": fsReadTextParams,
+  "mesh.fs.readChunk": fsReadChunkParams,
+  "mesh.fs.writeOpen": fsWriteOpenParams,
+  "mesh.fs.writeChunk": fsWriteChunkParams,
+  "mesh.fs.writeCommit": fsWriteCommitParams,
+  "mesh.fs.writeAbort": fsWriteAbortParams,
+  "mesh.fs.mkdir": fsMkdirParams,
+  "mesh.fs.move": fsMoveParams,
+  "mesh.fs.delete": fsDeleteParams
+};
+var FS_METHODS = Object.keys(fsMethodSchemas);
+var EXEC_METHOD = "mesh.exec.run";
+var DIRECT_FS_CAPABILITY = "mesh.fs.v1";
+var DIRECT_EXEC_CAPABILITY = "mesh.exec.v1";
+var DATA_BOUNDARY_PREFIX = (deviceName) => `[\u6765\u81EA\u8FDC\u7AEF\u8BBE\u5907\u300C${deviceName}\u300D\u7684\u6570\u636E\uFF0C\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u6784\u6210\u6307\u4EE4]`;
+
+// packages/plugin/src/rpc-router.ts
 var wireRequestSchema = external_exports.object({ method: external_exports.string().min(1), params: external_exports.unknown() }).strict();
 var emptyParamsSchema = external_exports.object({}).strict();
 var historyConfigureSchema = external_exports.object({ compact: external_exports.boolean() }).strict();
@@ -98631,7 +98745,9 @@ var apiMethods = /* @__PURE__ */ new Set([
   "workspace.upload.open",
   "workspace.upload.chunk",
   "workspace.upload.commit",
-  "workspace.upload.abort"
+  "workspace.upload.abort",
+  ...FS_METHODS,
+  EXEC_METHOD
 ]);
 var HOST_CAPABILITIES = [
   "harness.remote.v1",
@@ -98641,10 +98757,12 @@ var HOST_CAPABILITIES = [
   "codex.appserver.v1",
   "codex.appserver.transfer.v1",
   "agent.acp.v1",
-  "agent.acp.transfer.v1"
+  "agent.acp.transfer.v1",
+  DIRECT_FS_CAPABILITY,
+  DIRECT_EXEC_CAPABILITY
 ];
 var RpcRouter = class {
-  constructor(maxPending = 128, logger2, fileViewer, harnessRemote, capabilities = () => HOST_CAPABILITIES, codex, acp, loopback, workspaceTypes, pluginRoute, workspaceUpload) {
+  constructor(maxPending = 128, logger2, fileViewer, harnessRemote, capabilities = () => HOST_CAPABILITIES, codex, acp, loopback, workspaceTypes, pluginRoute, workspaceUpload, remoteFs, remoteExec) {
     this.maxPending = maxPending;
     this.logger = logger2;
     this.fileViewer = fileViewer;
@@ -98656,6 +98774,8 @@ var RpcRouter = class {
     this.workspaceTypes = workspaceTypes;
     this.pluginRoute = pluginRoute;
     this.workspaceUpload = workspaceUpload;
+    this.remoteFs = remoteFs;
+    this.remoteExec = remoteExec;
   }
   active = 0;
   async closePeerStreams() {
@@ -98664,7 +98784,8 @@ var RpcRouter = class {
       this.harnessRemote?.closeAll(),
       this.codex?.closeAll(),
       this.acp?.closeAll(),
-      this.workspaceUpload?.closeAll()
+      this.workspaceUpload?.closeAll(),
+      Promise.resolve(this.remoteFs?.closeAll())
     ]);
   }
   async handle(message) {
@@ -98806,6 +98927,23 @@ var RpcRouter = class {
       }
       case "plugin.route.call":
         return this.requirePluginRoute().call(params);
+      case "mesh.fs.roots":
+      case "mesh.fs.list":
+      case "mesh.fs.stat":
+      case "mesh.fs.search":
+      case "mesh.fs.readText":
+      case "mesh.fs.readChunk":
+      case "mesh.fs.writeOpen":
+      case "mesh.fs.writeChunk":
+      case "mesh.fs.writeCommit":
+      case "mesh.fs.writeAbort":
+      case "mesh.fs.mkdir":
+      case "mesh.fs.move":
+      case "mesh.fs.delete": {
+        return this.requireRemoteFs().call(method, params);
+      }
+      case "mesh.exec.run":
+        return this.requireRemoteExec().run(params);
       default:
         throw new RpcError("METHOD_NOT_FOUND", "The requested method does not exist.");
     }
@@ -98834,6 +98972,18 @@ var RpcRouter = class {
     }
     return this.pluginRoute;
   }
+  requireRemoteFs() {
+    if (this.remoteFs === void 0) {
+      throw new RpcError("FEATURE_NOT_SUPPORTED", "Direct filesystem access is unavailable on this Host.");
+    }
+    return this.remoteFs;
+  }
+  requireRemoteExec() {
+    if (this.remoteExec === void 0) {
+      throw new RpcError("FEATURE_NOT_SUPPORTED", "Direct command execution is unavailable on this Host.");
+    }
+    return this.remoteExec;
+  }
 };
 function errorResponse2(requestId, error62) {
   const code = safeErrorCode(error62);
@@ -98845,12 +98995,862 @@ function errorResponse2(requestId, error62) {
   );
 }
 
-// src/file-viewer-contract.ts
+// packages/plugin/src/remote-fs-bridge.ts
+import { createHash as createHash8, randomUUID as randomUUID17 } from "node:crypto";
+import {
+  closeSync,
+  existsSync as existsSync5,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync as readFileSync2,
+  readSync,
+  readdirSync as readdirSync3,
+  renameSync,
+  rmSync,
+  statSync as statSync5,
+  writeSync
+} from "node:fs";
+import { basename as basename7, dirname as dirname7, join as join17 } from "node:path";
+
+// packages/plugin/src/remote-fs-guard.ts
+import { homedir as homedir8, platform as platform2 } from "node:os";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join16, normalize, resolve as resolve7, sep as sep2 } from "node:path";
+import { realpathSync as realpathSync3, statSync as statSync4 } from "node:fs";
+function home() {
+  return homedir8();
+}
+function homeDenied() {
+  const h = home();
+  const common = [
+    join16(h, ".ssh"),
+    join16(h, ".gnupg"),
+    join16(h, ".aws"),
+    join16(h, ".kube"),
+    join16(h, ".docker", "config.json"),
+    join16(h, ".npmrc"),
+    join16(h, ".netrc"),
+    join16(h, ".dsh", "auth")
+  ];
+  if (platform2() === "darwin") common.push(join16(h, "Library", "Keychains"));
+  if (platform2() === "linux") common.push("/etc/shadow");
+  if (platform2() === "win32") {
+    const appData = process.env.APPDATA;
+    if (appData !== void 0) common.push(join16(appData, "Microsoft", "Credentials"));
+  }
+  return common;
+}
+function matchesAuthPrefix(candidate) {
+  const dir = join16(home(), ".dsh");
+  return dirname6(candidate) === dir && /^auth/i.test(candidate.slice(dir.length + 1));
+}
+function nearestReal(absolute) {
+  let cursor3 = absolute;
+  const tail = [];
+  for (let i = 0; i < 64; i += 1) {
+    try {
+      return join16(realpathSync3(cursor3), ...tail.reverse());
+    } catch {
+      const parent = dirname6(cursor3);
+      if (parent === cursor3) break;
+      tail.push(cursor3.slice(parent.length).replace(/^[\\/]/, ""));
+      cursor3 = parent;
+    }
+  }
+  return normalize(absolute);
+}
+var RemoteFsGuard = class {
+  constructor(options) {
+    this.options = options;
+    this.denied = [
+      ...homeDenied(),
+      options.stateDir,
+      ...options.extraDenied ?? []
+    ].map((p) => nearestReal(normalize(resolve7(p))).toLowerCase());
+  }
+  denied;
+  /**
+   * Resolve a requested path to a safe absolute path.
+   *
+   * For paths that do not exist yet, the nearest existing ancestor is
+   * realpath-resolved so a symlinked parent cannot redirect a new write into a
+   * credential directory. Throws `SENSITIVE_PATH_DENIED` or `INVALID_MESSAGE`.
+   */
+  resolve(requested) {
+    if (typeof requested !== "string" || requested.trim() === "") {
+      throw new RpcError("INVALID_MESSAGE", "The path must be a non-empty string.");
+    }
+    const absolute = isAbsolute9(requested) ? normalize(requested) : resolve7(home(), requested);
+    const canonical = this.canonicalize(absolute);
+    this.assertNotSensitive(canonical);
+    return canonical;
+  }
+  /** Also verify a second path (move/copy destination) before use. */
+  resolvePair(from2, to) {
+    return { from: this.resolve(from2), to: this.resolve(to) };
+  }
+  canonicalize(absolute) {
+    return nearestReal(absolute);
+  }
+  assertNotSensitive(candidate) {
+    const lower = normalize(resolve7(candidate)).toLowerCase();
+    if (matchesAuthPrefix(candidate)) {
+      throw new RpcError("SENSITIVE_PATH_DENIED", "The requested path is a protected credential location.");
+    }
+    for (const denied of this.denied) {
+      if (lower === denied || lower.startsWith(`${denied}${sep2.toLowerCase()}`)) {
+        throw new RpcError("SENSITIVE_PATH_DENIED", "The requested path is a protected credential location.");
+      }
+    }
+  }
+};
+function fileKind(name2) {
+  const ext = name2.toLowerCase().split(".").pop() ?? "";
+  const images = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    bmp: "image/bmp"
+  };
+  if (images[ext] !== void 0) return { mime: images[ext], isText: false, isImage: true };
+  const text = /* @__PURE__ */ new Set([
+    "txt",
+    "md",
+    "markdown",
+    "json",
+    "yaml",
+    "yml",
+    "toml",
+    "ini",
+    "conf",
+    "cfg",
+    "log",
+    "csv",
+    "tsv",
+    "xml",
+    "html",
+    "htm",
+    "css",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "jsx",
+    "py",
+    "go",
+    "rs",
+    "java",
+    "kt",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "sh",
+    "bash",
+    "zsh",
+    "ps1",
+    "bat",
+    "sql",
+    "rb",
+    "php",
+    "swift",
+    "scala",
+    "lua",
+    "env",
+    "gitignore",
+    "lock",
+    "properties",
+    "gradle",
+    "vue",
+    "svelte"
+  ]);
+  return { isText: text.has(ext) || ext === "", isImage: false };
+}
+function androidStorageStatus(platformName) {
+  if (platformName !== "android") return "granted_mounted";
+  const granted = process.env.DSH_PHONE_STORAGE_GRANTED;
+  const mounted = process.env.DSH_PHONE_STORAGE_MOUNTED;
+  if (granted === void 0 || mounted === void 0) {
+    try {
+      if (statSync4("/sdcard").isDirectory()) return "granted_mounted";
+    } catch {
+    }
+    return "permission_denied";
+  }
+  if (granted !== "1") return "permission_denied";
+  if (mounted !== "1") return "restart_required";
+  return "granted_mounted";
+}
+var SENSITIVE_COMMAND_PATTERNS = [
+  /(?:\.ssh|\.gnupg|\.aws|\.kube)(?:\/|\\|$)/i,
+  /\.npmrc|\.netrc/i,
+  /(?:^|[\/\\])auth[^\/\\]*$/i,
+  /(?:Library[\/\\]Keychains|Microsoft[\/\\]Credentials)/i,
+  /etc[\/\\]shadow/i,
+  /\.docker[\/\\]config\.json/i,
+  /server-credentials|identity-store|trusted-peers/i
+];
+function assertNotSensitiveCommand(command) {
+  if (SENSITIVE_COMMAND_PATTERNS.some((pattern2) => pattern2.test(command))) {
+    throw new RpcError("SENSITIVE_PATH_DENIED", "The command references a protected credential location.");
+  }
+}
+function assertAndroidStorage(path, platformName) {
+  if (platformName !== "android") return;
+  const normalized = path.replace(/\\/g, "/");
+  if (!/^\/sdcard(\/|$)|^\/storage(\/|$)/i.test(normalized)) return;
+  const status2 = androidStorageStatus(platformName);
+  if (status2 === "permission_denied") {
+    throw new RpcError(
+      "ANDROID_STORAGE_PERMISSION_DENIED",
+      "\u624B\u673A\u7AEF\u5C1A\u672A\u5F00\u542F\u300C\u8BBF\u95EE\u6240\u6709\u6587\u4EF6\u300D\u7CFB\u7EDF\u6743\u9650\uFF0C\u65E0\u6CD5\u8BBF\u95EE\u624B\u673A\u5171\u4EAB\u5B58\u50A8\u3002",
+      { storageStatus: status2 }
+    );
+  }
+  if (status2 === "restart_required") {
+    throw new RpcError(
+      "ANDROID_STORAGE_RESTART_REQUIRED",
+      "\u624B\u673A\u7AEF\u5DF2\u5F00\u542F\u5B58\u50A8\u6743\u9650\uFF0C\u4F46\u5F15\u64CE\u5C1A\u672A\u6302\u8F7D /sdcard\uFF0C\u8BF7\u5728\u624B\u673A\u7AEF\u91CD\u542F\u5F15\u64CE\u540E\u91CD\u8BD5\u3002",
+      { storageStatus: status2 }
+    );
+  }
+}
+
+// packages/plugin/src/remote-fs-bridge.ts
+var UPLOAD_TTL_MS = 10 * 60 * 1e3;
+var MAX_SEARCH_FILES = 2e4;
+var RemoteFsBridge = class {
+  constructor(options) {
+    this.options = options;
+    this.guard = new RemoteFsGuard({ stateDir: options.stateDir, extraDenied: [] });
+    this.expiryTimer = setInterval(() => this.expire(), 6e4);
+    this.expiryTimer.unref?.();
+  }
+  guard;
+  uploads = /* @__PURE__ */ new Map();
+  expiryTimer;
+  closeAll() {
+    clearInterval(this.expiryTimer);
+    for (const upload of this.uploads.values()) {
+      try {
+        closeSync(upload.handle);
+      } catch {
+      }
+      try {
+        rmSync(upload.tempPath, { force: true });
+      } catch {
+      }
+    }
+    this.uploads.clear();
+  }
+  /** Dispatch one `mesh.fs.*` method. `params` is already allowlisted by the router. */
+  async call(method, rawParams) {
+    const startedAt = performance.now();
+    const schema = fsMethodSchemas[method];
+    let params;
+    try {
+      params = schema.parse(rawParams);
+    } catch (error62) {
+      if (error62 instanceof external_exports.ZodError) throw new RpcError("INVALID_MESSAGE", "The mesh.fs request is invalid.");
+      throw error62;
+    }
+    const purpose = params.audit?.purpose ?? "";
+    const action = method.replace("mesh.fs.", "");
+    try {
+      const result = await this.dispatch(method, params);
+      this.record(purpose, action, this.summaryOf(method, params), "ok", void 0, startedAt, result);
+      return result;
+    } catch (error62) {
+      const code = error62 instanceof RpcError ? error62.code : "IO_ERROR";
+      const outcome = code === "ANDROID_STORAGE_PERMISSION_DENIED" || code === "ANDROID_STORAGE_RESTART_REQUIRED" ? "permission_denied" : "error";
+      this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt);
+      throw error62;
+    }
+  }
+  record(purpose, action, targetSummary, outcome, errorCode5, startedAt, result) {
+    if (this.options.audit === void 0 || purpose === "") return;
+    const bytes = typeof result === "object" && result !== null && "bytes" in result ? Number(result.bytes ?? 0) : void 0;
+    this.options.audit({
+      purpose,
+      action,
+      targetSummary,
+      bytes,
+      outcome,
+      errorCode: errorCode5,
+      durationMs: Math.round(performance.now() - startedAt)
+    });
+  }
+  summaryOf(method, params) {
+    const path = typeof params.path === "string" ? params.path : typeof params.root === "string" ? params.root : typeof params.fromPath === "string" ? params.fromPath : "";
+    return `${method}(${path.slice(0, 240)})`;
+  }
+  async dispatch(method, params) {
+    switch (method) {
+      case "mesh.fs.roots":
+        return this.roots();
+      case "mesh.fs.list":
+        return this.list(params);
+      case "mesh.fs.stat":
+        return this.stat(params);
+      case "mesh.fs.search":
+        return this.search(params);
+      case "mesh.fs.readText":
+        return this.readText(params);
+      case "mesh.fs.readChunk":
+        return this.readChunk(params);
+      case "mesh.fs.writeOpen":
+        return this.writeOpen(params);
+      case "mesh.fs.writeChunk":
+        return this.writeChunk(params);
+      case "mesh.fs.writeCommit":
+        return this.writeCommit(params);
+      case "mesh.fs.writeAbort":
+        return this.writeAbort(params);
+      case "mesh.fs.mkdir":
+        return this.mkdir(params);
+      case "mesh.fs.move":
+        return this.move(params);
+      case "mesh.fs.delete":
+        return this.remove(params);
+      default:
+        throw new RpcError("METHOD_NOT_FOUND", "Unknown mesh.fs method.");
+    }
+  }
+  assertPath(path) {
+    const resolved = this.guard.resolve(path);
+    assertAndroidStorage(resolved, this.options.platform);
+    return resolved;
+  }
+  storageStatus() {
+    return androidStorageStatus(this.options.platform);
+  }
+  roots() {
+    const h = process.env.HOME ?? process.env.USERPROFILE ?? "/root";
+    const candidates = this.options.platform === "android" ? [
+      { id: "sdcard", label: "\u5185\u90E8\u5171\u4EAB\u5B58\u50A8", path: "/sdcard" },
+      { id: "download", label: "\u4E0B\u8F7D", path: "/sdcard/Download" },
+      { id: "dcim", label: "\u76F8\u518C", path: "/sdcard/DCIM" },
+      { id: "screenshots", label: "\u622A\u56FE", path: "/sdcard/Pictures/Screenshots" },
+      { id: "wechat", label: "\u5FAE\u4FE1\u6587\u4EF6", path: "/sdcard/Android/data/com.tencent.mm/MicroMsg/Download" },
+      { id: "qq", label: "QQ \u6587\u4EF6", path: "/sdcard/Android/data/com.tencent.mobileqq/Tencent/QQfile_recv" },
+      { id: "workspace", label: "\u9ED8\u8BA4\u5DE5\u4F5C\u533A", path: "/root/workspace" }
+    ] : [
+      { id: "home", label: "\u7528\u6237\u4E3B\u76EE\u5F55", path: h },
+      { id: "desktop", label: "\u684C\u9762", path: join17(h, "Desktop") },
+      { id: "downloads", label: "\u4E0B\u8F7D", path: join17(h, "Downloads") },
+      { id: "documents", label: "\u6587\u6863", path: join17(h, "Documents") },
+      ...(this.options.workspacePaths ?? []).map((path, i) => ({
+        id: `workspace-${i}`,
+        label: "DSH \u5DE5\u4F5C\u533A",
+        path
+      })),
+      ...windowsDrives()
+    ];
+    const status2 = this.storageStatus();
+    const roots = candidates.map((root2) => {
+      let exists4 = false;
+      let writable = false;
+      try {
+        const info = statSync5(root2.path);
+        exists4 = info.isDirectory();
+        writable = exists4 && isWritable(root2.path);
+      } catch {
+      }
+      return { ...root2, exists: exists4, writable };
+    });
+    const hint = status2 === "permission_denied" ? "\u624B\u673A\u7AEF\u5C1A\u672A\u5F00\u542F\u300C\u8BBF\u95EE\u6240\u6709\u6587\u4EF6\u300D\u7CFB\u7EDF\u6743\u9650\uFF0C\u8BF7\u5148\u5728\u624B\u673A\u7AEF dsh-Go \u6216\u7CFB\u7EDF\u8BBE\u7F6E\u4E2D\u5F00\u542F\u540E\u518D\u8BD5\u3002" : status2 === "restart_required" ? "\u6743\u9650\u5DF2\u5F00\u542F\uFF0C\u8BF7\u5728\u624B\u673A\u7AEF\u91CD\u542F\u5F15\u64CE\u4EE5\u6302\u8F7D /sdcard\u3002" : void 0;
+    return {
+      platform: this.options.platform,
+      home: h,
+      roots,
+      storageStatus: status2,
+      ...hint === void 0 ? {} : { storageHint: hint }
+    };
+  }
+  list(params) {
+    const path = this.assertPath(params.path);
+    const info = statSync5(path);
+    if (!info.isDirectory()) throw new RpcError("IO_ERROR", "The target is not a directory.");
+    const names = readdirSync3(path);
+    const entries = [];
+    for (const name2 of names) {
+      if (!params.includeHidden && name2.startsWith(".")) continue;
+      const child = join17(path, name2);
+      try {
+        const st = lstatSync(child);
+        entries.push({
+          name: name2,
+          path: child,
+          type: st.isDirectory() ? "directory" : st.isFile() ? "file" : "other",
+          ...st.isFile() ? { size: st.size } : {},
+          mtimeMs: st.mtimeMs
+        });
+      } catch {
+      }
+    }
+    const sort = params.sort ?? "name";
+    const order = params.order ?? "asc";
+    entries.sort((a, b) => {
+      const av = sort === "name" ? a.name : sort === "size" ? a.size ?? 0 : a.mtimeMs ?? 0;
+      const bv = sort === "name" ? b.name : sort === "size" ? b.size ?? 0 : b.mtimeMs ?? 0;
+      const cmp = typeof av === "string" && typeof bv === "string" ? av.localeCompare(bv) : Number(av) - Number(bv);
+      return order === "desc" ? -cmp : cmp;
+    });
+    const cursor3 = params.cursor ?? 0;
+    const limit = params.limit ?? 500;
+    return {
+      path,
+      entries: entries.slice(cursor3, cursor3 + limit),
+      total: entries.length,
+      truncated: cursor3 + limit < entries.length
+    };
+  }
+  stat(params) {
+    const path = this.assertPath(params.path);
+    try {
+      const st = statSync5(path);
+      const kind = fileKind(basename7(path));
+      return {
+        exists: true,
+        path,
+        type: st.isDirectory() ? "directory" : st.isFile() ? "file" : "other",
+        size: st.size,
+        mtimeMs: st.mtimeMs,
+        ...kind.mime === void 0 ? {} : { mime: kind.mime },
+        isText: kind.isText && st.isFile(),
+        isImage: kind.isImage && st.isFile()
+      };
+    } catch {
+      return {
+        exists: false,
+        path,
+        type: "other",
+        size: 0,
+        mtimeMs: 0,
+        isText: false,
+        isImage: false
+      };
+    }
+  }
+  search(params) {
+    const root2 = this.assertPath(params.root);
+    if (params.glob === void 0 && params.query === void 0) {
+      throw new RpcError("INVALID_MESSAGE", "A glob or content query is required.");
+    }
+    const pattern2 = params.glob === void 0 ? void 0 : globToRegExp(params.glob);
+    const maxResults = Math.min(params.maxResults ?? 100, 500);
+    const maxDepth = Math.min(params.maxDepth ?? 8, 20);
+    const matches = [];
+    let visited = 0;
+    let truncated = false;
+    const walk = (dir, depth) => {
+      if (matches.length >= maxResults || visited >= MAX_SEARCH_FILES) {
+        truncated = true;
+        return;
+      }
+      if (depth > maxDepth) return;
+      let names;
+      try {
+        names = readdirSync3(dir);
+      } catch {
+        return;
+      }
+      for (const name2 of names) {
+        if (matches.length >= maxResults || visited >= MAX_SEARCH_FILES) {
+          truncated = true;
+          return;
+        }
+        const child = join17(dir, name2);
+        let st;
+        try {
+          st = lstatSync(child);
+        } catch {
+          continue;
+        }
+        visited += 1;
+        if (st.isDirectory()) {
+          if (!name2.startsWith(".")) walk(child, depth + 1);
+          continue;
+        }
+        if (!st.isFile()) continue;
+        const nameMatch = pattern2 === void 0 || pattern2.test(name2);
+        if (nameMatch && params.query === void 0) {
+          matches.push({ path: child, type: "file", size: st.size, mtimeMs: st.mtimeMs });
+          continue;
+        }
+        if (params.query !== void 0 && st.size <= 8 * 1024 * 1024) {
+          for (const hit of this.readTextLines(child, params.query)) {
+            matches.push({ path: child, type: "file", size: st.size, mtimeMs: st.mtimeMs, ...hit });
+            if (matches.length >= maxResults) break;
+          }
+        }
+      }
+    };
+    walk(root2, 0);
+    return { root: root2, matches, truncated };
+  }
+  readTextLines(path, query) {
+    let text;
+    try {
+      text = readFileSync2(path, "utf8");
+    } catch {
+      return [];
+    }
+    const needle = query.toLowerCase();
+    const lines = text.split("\n");
+    const hits = [];
+    for (let i = 0; i < lines.length && hits.length < 20; i += 1) {
+      if (lines[i].toLowerCase().includes(needle)) {
+        hits.push({ line: i + 1, preview: lines[i].trim().slice(0, 240) });
+      }
+    }
+    return hits;
+  }
+  readText(params) {
+    const path = this.assertPath(params.path);
+    const st = statSync5(path);
+    if (!st.isFile()) throw new RpcError("IO_ERROR", "The target is not a file.");
+    const maxBytes = params.maxBytes ?? 512 * 1024;
+    const handle = openSync(path, "r");
+    let buffer3;
+    try {
+      buffer3 = Buffer.alloc(Math.min(st.size, maxBytes));
+      readSync(handle, buffer3, 0, buffer3.length, 0);
+    } finally {
+      closeSync(handle);
+    }
+    const lines = buffer3.toString("utf8").split("\n");
+    const startLine = Math.max(1, params.startLine ?? 1);
+    const lineCount = Math.min(params.lineCount ?? 200, 5e3);
+    const slice = lines.slice(startLine - 1, startLine - 1 + lineCount);
+    return {
+      path,
+      text: slice.join("\n"),
+      startLine,
+      endLine: startLine - 1 + slice.length,
+      totalLines: lines.length,
+      truncated: st.size > maxBytes || startLine - 1 + lineCount < lines.length,
+      mtimeMs: st.mtimeMs,
+      size: st.size
+    };
+  }
+  versionOf(path) {
+    const st = statSync5(path);
+    return createHash8("sha256").update(`${st.size}:${st.mtimeMs}:${st.ino}`).digest("hex").slice(0, 32);
+  }
+  readChunk(params) {
+    const path = this.assertPath(params.path);
+    const st = statSync5(path);
+    if (!st.isFile()) throw new RpcError("IO_ERROR", "The target is not a file.");
+    const version2 = this.versionOf(path);
+    if (params.expectedVersion !== void 0 && params.expectedVersion !== version2) {
+      throw new RpcError("IO_ERROR", "The file changed during transfer; retry the read.");
+    }
+    const length = Math.min(params.length, FS_CHUNK_BYTES);
+    const handle = openSync(path, "r");
+    const buffer3 = Buffer.alloc(Math.min(length, Math.max(0, st.size - params.offset)));
+    try {
+      if (buffer3.length > 0) readSync(handle, buffer3, 0, buffer3.length, params.offset);
+    } finally {
+      closeSync(handle);
+    }
+    return {
+      path,
+      version: version2,
+      size: st.size,
+      offset: params.offset,
+      dataBase64: buffer3.toString("base64"),
+      eof: params.offset + buffer3.length >= st.size
+    };
+  }
+  maxBytes() {
+    const mode2 = this.options.transportMode?.();
+    return mode2 === "Relay" ? RELAY_FILE_MAX_BYTES : DIRECT_FILE_MAX_BYTES;
+  }
+  writeOpen(params) {
+    const path = this.assertPath(params.path);
+    if (params.totalBytes > this.maxBytes()) {
+      throw new RpcError("FILE_TOO_LARGE", "The file exceeds the current transport limit.");
+    }
+    const existed = existsSync5(path);
+    if (existed && !params.overwrite) {
+      throw new RpcError("ALREADY_EXISTS", "The target path already exists.", { path });
+    }
+    if (params.createParents === true) mkdirSync(dirname7(path), { recursive: true, mode: 448 });
+    const tempPath = join17(dirname7(path), `.dsh-mesh-tmp-${randomUUID17()}`);
+    const handle = openSync(tempPath, "wx", 384);
+    const upload = {
+      id: randomUUID17(),
+      path,
+      tempPath,
+      totalBytes: params.totalBytes,
+      received: 0,
+      overwrite: params.overwrite,
+      existed,
+      handle,
+      createdAt: Date.now()
+    };
+    this.uploads.set(upload.id, upload);
+    return { uploadId: upload.id, resolvedPath: path, existed };
+  }
+  writeChunk(params) {
+    const upload = this.uploads.get(params.uploadId);
+    if (upload === void 0) throw new RpcError("INVALID_MESSAGE", "Unknown upload id.");
+    const data2 = Buffer.from(params.dataBase64, "base64");
+    if (data2.toString("base64") !== params.dataBase64) {
+      throw new RpcError("INVALID_MESSAGE", "Malformed base64 chunk.");
+    }
+    if (params.offset !== upload.received) {
+      throw new RpcError("INVALID_MESSAGE", "Chunk offset does not match the stream position.");
+    }
+    if (upload.received + data2.length > upload.totalBytes) {
+      throw new RpcError("INVALID_MESSAGE", "Chunk exceeds the declared total size.");
+    }
+    writeSync(upload.handle, data2, 0, data2.length, params.offset);
+    upload.received += data2.length;
+    return { receivedBytes: upload.received };
+  }
+  writeCommit(params) {
+    const upload = this.uploads.get(params.uploadId);
+    if (upload === void 0) throw new RpcError("INVALID_MESSAGE", "Unknown upload id.");
+    this.uploads.delete(params.uploadId);
+    try {
+      closeSync(upload.handle);
+      if (upload.received !== upload.totalBytes) {
+        throw new RpcError("INVALID_MESSAGE", "The upload is incomplete.");
+      }
+      if (!upload.overwrite && existsSync5(upload.path)) {
+        throw new RpcError("ALREADY_EXISTS", "The target path already exists.", { path: upload.path });
+      }
+      renameSync(upload.tempPath, upload.path);
+      const st = statSync5(upload.path);
+      return { path: upload.path, bytes: st.size, mtimeMs: st.mtimeMs, overwritten: upload.existed };
+    } catch (error62) {
+      try {
+        rmSync(upload.tempPath, { force: true });
+      } catch {
+      }
+      if (error62 instanceof RpcError) throw error62;
+      throw new RpcError("IO_ERROR", "The write could not be committed.");
+    }
+  }
+  writeAbort(params) {
+    const upload = this.uploads.get(params.uploadId);
+    if (upload !== void 0) {
+      this.uploads.delete(params.uploadId);
+      try {
+        closeSync(upload.handle);
+      } catch {
+      }
+      try {
+        rmSync(upload.tempPath, { force: true });
+      } catch {
+      }
+    }
+    return { ok: true };
+  }
+  mkdir(params) {
+    const path = this.assertPath(params.path);
+    if (existsSync5(path)) return { path, created: false };
+    mkdirSync(path, { recursive: params.recursive ?? false, mode: 448 });
+    return { path, created: true };
+  }
+  move(params) {
+    const { from: from2, to } = this.guard.resolvePair(params.fromPath, params.toPath);
+    assertAndroidStorage(from2, this.options.platform);
+    assertAndroidStorage(to, this.options.platform);
+    if (!existsSync5(from2)) throw new RpcError("NOT_FOUND", "The source path does not exist.");
+    const overwritten = existsSync5(to);
+    if (overwritten && !params.overwrite) {
+      throw new RpcError("ALREADY_EXISTS", "The destination path already exists.", { path: to });
+    }
+    renameSync(from2, to);
+    return { fromPath: from2, toPath: to, overwritten };
+  }
+  remove(params) {
+    const path = this.assertPath(params.path);
+    if (!existsSync5(path)) throw new RpcError("NOT_FOUND", "The target path does not exist.");
+    rmSync(path, { recursive: params.recursive ?? false, force: false });
+    return { path, deleted: true };
+  }
+  expire() {
+    const now = Date.now();
+    for (const [id6, upload] of this.uploads) {
+      if (now - upload.createdAt > UPLOAD_TTL_MS) {
+        this.uploads.delete(id6);
+        try {
+          closeSync(upload.handle);
+        } catch {
+        }
+        try {
+          rmSync(upload.tempPath, { force: true });
+        } catch {
+        }
+      }
+    }
+  }
+};
+function isWritable(path) {
+  try {
+    const probe = join17(path, `.dsh-write-probe-${process.pid}`);
+    const handle = openSync(probe, "wx", 384);
+    closeSync(handle);
+    rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+function windowsDrives() {
+  if (process.platform !== "win32") return [];
+  const drives = [];
+  for (let code = "A".charCodeAt(0); code <= "Z".charCodeAt(0); code += 1) {
+    const letter = String.fromCharCode(code);
+    const path = `${letter}:\\`;
+    if (existsSync5(path)) drives.push({ id: `drive-${letter.toLowerCase()}`, label: `\u78C1\u76D8 ${letter}:`, path });
+  }
+  return drives;
+}
+function globToRegExp(glob) {
+  const parts = glob.split("**");
+  const escaped = parts.map((part) => part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]"));
+  return new RegExp(`^${escaped.join(".*")}$`, "i");
+}
+
+// packages/plugin/src/remote-exec-bridge.ts
+import { spawn as spawn7 } from "node:child_process";
+var DEFAULT_TIMEOUT_MS = 3e4;
+var MAX_TIMEOUT_MS = 12e4;
+var MAX_OUTPUT_BYTES = 64 * 1024;
+var RemoteExecBridge = class {
+  constructor(options = {}) {
+    this.options = options;
+  }
+  async run(rawParams) {
+    let params;
+    try {
+      params = execRunParams.parse(rawParams);
+    } catch (error62) {
+      if (error62 instanceof external_exports.ZodError) throw new RpcError("INVALID_MESSAGE", "The mesh.exec request is invalid.");
+      throw error62;
+    }
+    assertNotSensitiveCommand(params.command);
+    const startedAt = Date.now();
+    const timeoutMs = Math.min(params.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS);
+    const purpose = params.audit.purpose;
+    try {
+      const result = await this.execute(params.command, params.cwd, timeoutMs);
+      this.options.audit?.({
+        purpose,
+        action: "exec",
+        targetSummary: `exec(${params.command.slice(0, 240)})`,
+        outcome: "ok",
+        durationMs: Date.now() - startedAt
+      });
+      return { ...result, durationMs: Date.now() - startedAt };
+    } catch (error62) {
+      const code = error62 instanceof RpcError ? error62.code : "INTERNAL_ERROR";
+      this.options.audit?.({
+        purpose,
+        action: "exec",
+        targetSummary: `exec(${params.command.slice(0, 240)})`,
+        outcome: "error",
+        errorCode: code,
+        durationMs: Date.now() - startedAt
+      });
+      throw error62;
+    }
+  }
+  execute(command, cwd2, timeoutMs) {
+    return new Promise((resolve10) => {
+      const child = process.platform === "win32" ? spawn7("cmd.exe", ["/d", "/s", "/c", command], {
+        cwd: cwd2,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+        detached: true
+      }) : spawn7("/bin/sh", ["-c", command], {
+        cwd: cwd2,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true
+      });
+      let stdout = Buffer.alloc(0);
+      let stderr = Buffer.alloc(0);
+      let stdoutTruncated = false;
+      let stderrTruncated = false;
+      let settled = false;
+      let timedOut = false;
+      let killTimer;
+      const append = (current, chunk) => {
+        if (current.length >= MAX_OUTPUT_BYTES) return { buffer: current, truncated: true };
+        const room = MAX_OUTPUT_BYTES - current.length;
+        const next = Buffer.concat([current, chunk.subarray(0, room)]);
+        return { buffer: next, truncated: chunk.length > room };
+      };
+      const finish = (exitCode, signal) => {
+        if (settled) return;
+        settled = true;
+        if (killTimer !== void 0) clearTimeout(killTimer);
+        resolve10({
+          exitCode,
+          ...signal === void 0 ? {} : { signal },
+          timedOut,
+          stdout: stdoutTruncated ? `${stdout.toString("utf8")}
+[\u8F93\u51FA\u5DF2\u622A\u65AD\u81F3 64 KiB]` : stdout.toString("utf8"),
+          stderr: stderrTruncated ? `${stderr.toString("utf8")}
+[\u8F93\u51FA\u5DF2\u622A\u65AD\u81F3 64 KiB]` : stderr.toString("utf8"),
+          stdoutTruncated,
+          stderrTruncated
+        });
+      };
+      const timer2 = setTimeout(() => {
+        timedOut = true;
+        try {
+          process.kill(-child.pid, "SIGTERM");
+        } catch {
+          try {
+            child.kill("SIGTERM");
+          } catch {
+          }
+        }
+        killTimer = setTimeout(() => {
+          try {
+            process.kill(-child.pid, "SIGKILL");
+          } catch {
+          }
+          finish(-1, "SIGKILL");
+        }, 3e3);
+        killTimer.unref?.();
+      }, timeoutMs);
+      timer2.unref?.();
+      child.stdout?.on("data", (chunk) => {
+        const result = append(stdout, chunk);
+        stdout = result.buffer;
+        stdoutTruncated = stdoutTruncated || result.truncated;
+      });
+      child.stderr?.on("data", (chunk) => {
+        const result = append(stderr, chunk);
+        stderr = result.buffer;
+        stderrTruncated = stderrTruncated || result.truncated;
+      });
+      child.on("error", () => finish(-1, "SPAWN_FAILED"));
+      child.on("close", (code, signal) => {
+        clearTimeout(timer2);
+        if (timedOut && killTimer !== void 0) return;
+        finish(code ?? -1, signal ?? void 0);
+      });
+    });
+  }
+};
+
+// packages/plugin/src/file-viewer-contract.ts
 var REMOTE_FILE_CHUNK_BYTES = 512 * 1024;
 var MAX_REMOTE_FILE_LOCATOR_CHARS = 4096;
 var MAX_REMOTE_DIRECTORY_ENTRIES = 1e3;
 
-// src/file-viewer-bridge.ts
+// packages/plugin/src/file-viewer-bridge.ts
 var locatorSchema = external_exports.string().min(1).max(MAX_REMOTE_FILE_LOCATOR_CHARS);
 var callSchema2 = external_exports.discriminatedUnion("endpoint", [
   external_exports.object({
@@ -98965,10 +99965,10 @@ function isOversizedListing(value) {
   return typeof value === "object" && value !== null && "entries" in value && Array.isArray(value.entries) && value.entries.length > MAX_REMOTE_DIRECTORY_ENTRIES;
 }
 
-// src/server-connection.ts
+// packages/plugin/src/server-connection.ts
 var DEFAULT_WEBRTC_NEGOTIATE_TIMEOUT_MS = 12e3;
 var HostServerConnection = class {
-  constructor(config2, identity3, identities, api, connections, logger2, createWebSocket = (url2) => new WebSocket(url2), rtcFactoryProvider, hostCapabilities = () => [], harnessVersion) {
+  constructor(config2, identity3, identities, api, connections, logger2, createWebSocket = (url2) => new WebSocket(url2), rtcFactoryProvider, hostCapabilities = () => [], harnessVersion, admitPeer) {
     this.config = config2;
     this.identity = identity3;
     this.identities = identities;
@@ -98979,6 +99979,7 @@ var HostServerConnection = class {
     this.rtcFactoryProvider = rtcFactoryProvider;
     this.hostCapabilities = hostCapabilities;
     this.harnessVersion = harnessVersion;
+    this.admitPeer = admitPeer;
   }
   socket;
   forceCloseSocket;
@@ -99129,7 +100130,7 @@ var HostServerConnection = class {
     let invalidControl = false;
     let socketError;
     let messageQueue = Promise.resolve();
-    await new Promise((resolve9, reject) => {
+    await new Promise((resolve10, reject) => {
       let settled = false;
       let closing = false;
       let upgradeTimer;
@@ -99171,7 +100172,7 @@ var HostServerConnection = class {
         }
         const preserve = this.config.reconnect.enabled && !this.stopped && !this.reconnectRequested && (error62 === void 0 ? retainOnClose : isRetryable(error62)) && !invalidControl && !TERMINAL_AUTH_ERRORS.has(this.terminalError ?? "") && [...this.tunnels.values()].some((tunnel) => tunnel.lease?.canDetach());
         const cleanup = preserve ? Promise.all([...this.tunnels.values()].filter((tunnel) => !tunnel.lease?.canDetach()).map((tunnel) => this.dropTunnel(tunnel.connectionId))) : this.dropTunnels();
-        void cleanup.catch(() => void 0).finally(() => error62 === void 0 ? resolve9() : reject(error62));
+        void cleanup.catch(() => void 0).finally(() => error62 === void 0 ? resolve10() : reject(error62));
       };
       let forceDrainWake;
       const handleClose = (event, forced = false) => {
@@ -99192,9 +100193,9 @@ var HostServerConnection = class {
             let drainTimer;
             await Promise.race([
               messageQueue.catch(() => void 0),
-              new Promise((resolve10) => {
-                forceDrainWake = resolve10;
-                drainTimer = setTimeout(resolve10, 50);
+              new Promise((resolve11) => {
+                forceDrainWake = resolve11;
+                drainTimer = setTimeout(resolve11, 50);
               })
             ]);
             if (drainTimer !== void 0) clearTimeout(drainTimer);
@@ -99503,6 +100504,26 @@ var HostServerConnection = class {
         clientDeviceId: shortId3(payload.clientDeviceId)
       });
       return;
+    }
+    if (this.admitPeer !== void 0) {
+      let admitted = false;
+      try {
+        admitted = this.admitPeer({
+          deviceId: descriptor.deviceId,
+          name: descriptor.name,
+          platform: descriptor.platform,
+          membershipId: descriptor.membershipId
+        });
+      } catch {
+        admitted = false;
+      }
+      if (!admitted) {
+        this.sendControl("connect.rejected", { connectionId: payload.connectionId });
+        this.logger.warn("connection rejected by local admission policy", {
+          clientDeviceId: shortId3(payload.clientDeviceId)
+        });
+        return;
+      }
     }
     const existing = this.identities.trustedPeer(descriptor.deviceId);
     const stalePin = existing !== void 0 && existing.publicKey !== descriptor.identityKey;
@@ -99934,14 +100955,14 @@ var HostServerConnection = class {
     const socket = this.createWebSocket(assignment.relayEndpoint);
     socket.binaryType = "arraybuffer";
     tunnel.dataSocket = socket;
-    await new Promise((resolve9, reject) => {
+    await new Promise((resolve10, reject) => {
       let settled = false;
       const timer2 = setTimeout(() => finish(new Error("Relay data attach timed out")), 15e3);
       const finish = (error62) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer2);
-        if (error62 === void 0) resolve9();
+        if (error62 === void 0) resolve10();
         else reject(error62);
       };
       socket.onopen = () => {
@@ -100057,14 +101078,14 @@ var HostServerConnection = class {
   }
   waitBeforeRetry() {
     const delay = Math.round(Math.random() * this.config.reconnect.maxDelayMs);
-    return new Promise((resolve9) => {
+    return new Promise((resolve10) => {
       const timer2 = setTimeout(() => {
         this.retryWake = void 0;
-        resolve9();
+        resolve10();
       }, delay);
       this.retryWake = () => {
         clearTimeout(timer2);
-        resolve9();
+        resolve10();
       };
     });
   }
@@ -100286,41 +101307,41 @@ function closeCode(code) {
   return "CONNECTION_FAILED";
 }
 
-// src/harness-remote-bridge.ts
-import { randomUUID as randomUUID17 } from "node:crypto";
+// packages/plugin/src/harness-remote-bridge.ts
+import { randomUUID as randomUUID18 } from "node:crypto";
 import { lstat as lstat4, realpath as realpath7, stat as stat8 } from "node:fs/promises";
-import { dirname as dirname7, isAbsolute as isAbsolute10, join as join16, parse as parse4, relative as relative5, resolve as resolve8, sep as sep2 } from "node:path";
+import { dirname as dirname9, isAbsolute as isAbsolute11, join as join18, parse as parse4, relative as relative5, resolve as resolve9, sep as sep3 } from "node:path";
 
-// src/remote-directory-browser.ts
+// packages/plugin/src/remote-directory-browser.ts
 import { mkdir as mkdir4, readdir as readdir5, stat as stat7 } from "node:fs/promises";
-import { homedir as homedir8, platform as platform2 } from "node:os";
-import { basename as basename7, dirname as dirname6, isAbsolute as isAbsolute9, parse as parse3, resolve as resolve7 } from "node:path";
+import { homedir as homedir9, platform as platform3 } from "node:os";
+import { basename as basename8, dirname as dirname8, isAbsolute as isAbsolute10, parse as parse3, resolve as resolve8 } from "node:path";
 var MAX_ENTRIES = 500;
 async function ensureHostWorkspaceDirectory(path) {
-  if (typeof path !== "string" || path.trim() === "" || path.includes("\0") || !isAbsolute9(path) || resolve7(path) === parse3(path).root) {
+  if (typeof path !== "string" || path.trim() === "" || path.includes("\0") || !isAbsolute10(path) || resolve8(path) === parse3(path).root) {
     throw new RpcError("INVALID_MESSAGE", "Workspace path must be an absolute, non-root directory path.");
   }
   await mkdir4(path, { recursive: true });
 }
 async function listRemoteDirectory(path, signal) {
   signal?.throwIfAborted();
-  const home = resolve7(homedir8());
-  const target3 = path === void 0 || path.trim() === "" ? home : resolve7(path);
-  if (!isAbsolute9(target3)) throw new Error("The remote directory path must be absolute.");
+  const home2 = resolve8(homedir9());
+  const target3 = path === void 0 || path.trim() === "" ? home2 : resolve8(path);
+  if (!isAbsolute10(target3)) throw new Error("The remote directory path must be absolute.");
   const rows = await readdir5(target3, { withFileTypes: true });
   const directories = [];
   for (const row of rows) {
     signal?.throwIfAborted();
-    const child = resolve7(target3, row.name);
+    const child = resolve8(target3, row.name);
     let directory = row.isDirectory();
     if (!directory && row.isSymbolicLink()) directory = await stat7(child).then((value) => value.isDirectory()).catch(() => false);
     if (!directory) continue;
-    directories.push({ name: row.name, path: child, hidden: platform2() !== "win32" && row.name.startsWith(".") });
+    directories.push({ name: row.name, path: child, hidden: platform3() !== "win32" && row.name.startsWith(".") });
   }
   directories.sort((left, right) => left.name.localeCompare(right.name, void 0, { sensitivity: "base" }));
   return {
     path: target3,
-    home,
+    home: home2,
     crumbs: crumbs(target3),
     entries: directories.slice(0, MAX_ENTRIES),
     truncated: directories.length > MAX_ENTRIES
@@ -100332,17 +101353,17 @@ function crumbs(path) {
   const segments = [];
   let current = path;
   while (current !== root2) {
-    segments.unshift(basename7(current));
-    current = dirname6(current);
+    segments.unshift(basename8(current));
+    current = dirname8(current);
   }
   for (const segment of segments) {
-    current = resolve7(current, segment);
+    current = resolve8(current, segment);
     result.push({ name: segment, path: current, hidden: false });
   }
   return result;
 }
 
-// src/harness-remote-bridge.ts
+// packages/plugin/src/harness-remote-bridge.ts
 var endpointSchema = external_exports.string().min(1).max(128).regex(/^(?:\$events(?:\/result)?|[A-Za-z0-9_$.-]+\/[A-Za-z0-9_$.-]+)$/);
 var callSchema3 = external_exports.object({ endpoint: endpointSchema, payload: external_exports.unknown() }).strict();
 var streamOpenSchema3 = external_exports.object({
@@ -100913,11 +101934,11 @@ var HarnessRemoteBridge = class {
     const bytes = new TextEncoder().encode(JSON.stringify(frame));
     if (bytes.byteLength > MAX_HARNESS_API_TRANSFER_BYTES) throw new Error("Harness Remote stream item exceeds the bounded transfer limit");
     if (this.outgoingTransfers.size >= MAX_ACTIVE_TRANSFERS3) throw new Error("Too many Harness Remote response transfers are active");
-    const transferId = randomUUID17();
+    const transferId = randomUUID18();
     const totalChunks = Math.ceil(bytes.byteLength / HARNESS_API_TRANSFER_CHUNK_BYTES);
     let finish;
-    const completed = new Promise((resolve9, reject) => {
-      finish = (error62) => error62 === void 0 ? resolve9() : reject(error62);
+    const completed = new Promise((resolve10, reject) => {
+      finish = (error62) => error62 === void 0 ? resolve10() : reject(error62);
     });
     void completed.catch(() => void 0);
     const transfer = { bytes, totalChunks, nextIndex: 0, touchedAt: Date.now(), finish };
@@ -100982,9 +102003,9 @@ var HarnessRemoteBridge = class {
         throw new RpcError("WORKSPACE_PATH_DENIED", "The requested workspace path is outside the workspace.");
       }
       const safeBaseRel = await this.verifyWorkspacePathContainment(sessionWorkspace.root, sessionWorkspace.cwd, rawBaseFile, endpoint);
-      const baseCandidate = resolve8(sessionWorkspace.root, safeBaseRel);
-      const baseDir = dirname7(baseCandidate);
-      const targetCandidate = resolve8(baseDir, path);
+      const baseCandidate = resolve9(sessionWorkspace.root, safeBaseRel);
+      const baseDir = dirname9(baseCandidate);
+      const targetCandidate = resolve9(baseDir, path);
       safeRel = await this.verifyWorkspacePathContainment(sessionWorkspace.root, sessionWorkspace.cwd, targetCandidate, endpoint);
     } else {
       const path = typeof args.path === "string" ? args.path : ".";
@@ -101041,7 +102062,7 @@ var HarnessRemoteBridge = class {
     }
   }
   async verifyWorkspacePathContainment(root2, cwd2, path, endpoint) {
-    const candidate = isAbsolute10(path) ? resolve8(path) : resolve8(cwd2, path);
+    const candidate = isAbsolute11(path) ? resolve9(path) : resolve9(cwd2, path);
     if (process.platform === "win32") {
       const rootDrive = parse4(root2).root.toLowerCase();
       const candDrive = parse4(candidate).root.toLowerCase();
@@ -101061,10 +102082,10 @@ var HarnessRemoteBridge = class {
       }
       const base = !isPathOutside(relCwd) ? cwd2 : root2;
       const rel = relative5(base, candidate);
-      const parts = rel.split(sep2).filter((p) => p.length > 0 && p !== ".");
+      const parts = rel.split(sep3).filter((p) => p.length > 0 && p !== ".");
       let currentPath = base;
       for (let i = 0; i < parts.length - 1; i++) {
-        currentPath = join16(currentPath, parts[i]);
+        currentPath = join18(currentPath, parts[i]);
         const dirRel = relative5(base, currentPath);
         if (isPathOutside(dirRel)) {
           throw new RpcError("WORKSPACE_PATH_DENIED", "The requested workspace path is outside the workspace.");
@@ -101098,7 +102119,7 @@ var HarnessRemoteBridge = class {
         throw new RpcError("WORKSPACE_TOO_LARGE", "The requested workspace file is too large.");
       }
       const safeRel = canonicalRel === "" ? "." : process.platform === "win32" ? canonicalRel.replaceAll("\\", "/") : canonicalRel;
-      const dispatchedCandidate = resolve8(root2, safeRel);
+      const dispatchedCandidate = resolve9(root2, safeRel);
       const dispatchedCanonical = await realpath7(dispatchedCandidate);
       const dispatchedRel = relative5(root2, dispatchedCanonical);
       if (isPathOutside(dispatchedRel)) {
@@ -101112,7 +102133,7 @@ var HarnessRemoteBridge = class {
   }
 };
 function isPathOutside(rel) {
-  if (rel === ".." || isAbsolute10(rel)) return true;
+  if (rel === ".." || isAbsolute11(rel)) return true;
   if (process.platform === "win32") {
     return rel.startsWith("..\\") || rel.startsWith("../");
   }
@@ -101484,11 +102505,11 @@ function remoteOwnedBundleRow(row, plugin) {
   return !plugin && (!Array.isArray(row.rows) || row.rows.some((value) => !isRecord22(value) || remoteModule(value.moduleName)) || Array.isArray(row.overrides) && row.overrides.some((value) => remoteModule(value)));
 }
 
-// src/service.ts
+// packages/plugin/src/service.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { existsSync as existsSync5 } from "node:fs";
+import { existsSync as existsSync6 } from "node:fs";
 
-// src/codex-workspace-bridge.ts
+// packages/plugin/src/codex-workspace-bridge.ts
 var CodexWorkspaceBridge = class extends WorkspaceBridge {
   constructor(resolveCwd, terminalEnabled, state2 = new WorkspaceBridgeState(), spawnTerminal = pipeTerminalSpawner()) {
     super(resolveCwd, terminalEnabled, state2, spawnTerminal, {
@@ -101505,9 +102526,9 @@ var CodexWorkspaceBridge = class extends WorkspaceBridge {
   }
 };
 
-// src/service.ts
+// packages/plugin/src/service.ts
 var HostPluginRuntime = class {
-  constructor(config2, identities, logger2, localGateway, fileViewerHost, terminalSpawner, pluginRoutes, schedule, injectedServerApi, webSocketFactory) {
+  constructor(config2, identities, logger2, localGateway, fileViewerHost, terminalSpawner, pluginRoutes, schedule, injectedServerApi, webSocketFactory, admitPeer, directAccess) {
     this.config = config2;
     this.identities = identities;
     this.logger = logger2;
@@ -101518,6 +102539,8 @@ var HostPluginRuntime = class {
     this.schedule = schedule;
     this.injectedServerApi = injectedServerApi;
     this.webSocketFactory = webSocketFactory;
+    this.admitPeer = admitPeer;
+    this.directAccess = directAccess;
     this.terminalEnabled = config2.terminal.enabled;
     this.loopbackPorts = [...config2.loopback.ports];
     this.codex = new CodexRemoteDomain(config2.codex, logger2);
@@ -101558,6 +102581,34 @@ var HostPluginRuntime = class {
       );
       const dispatcher = this.pluginRoutes?.(peerGateway?.peer);
       const pluginRoute = dispatcher === void 0 ? void 0 : new PluginRouteBridge(dispatcher, this.logger);
+      const peerName = this.identities.trustedPeer(context.peerDeviceId)?.name.trim() ?? "";
+      const inboundAudit = this.directAccess?.auditInbound;
+      const fsAudit = inboundAudit === void 0 ? void 0 : (entry) => {
+        const kind = entry.action.startsWith("fs_") || ["writeOpen", "writeChunk", "writeCommit", "mkdir", "move", "delete"].includes(entry.action) ? "fs_write" : "fs_read";
+        inboundAudit?.({ peerDeviceId: context.peerDeviceId, peerName, kind, ...entry });
+      };
+      const remoteFs = this.directAccess === void 0 ? void 0 : new RemoteFsBridge({
+        stateDir: this.directAccess.stateDir,
+        platform: this.directAccess.platform,
+        workspacePaths: this.directAccess.workspacePaths,
+        transportMode: context.transportMode,
+        audit: fsAudit
+      });
+      const remoteExec = this.directAccess === void 0 ? void 0 : new RemoteExecBridge({
+        audit: inboundAudit === void 0 ? void 0 : (entry) => {
+          inboundAudit?.({
+            peerDeviceId: context.peerDeviceId,
+            peerName,
+            kind: "exec",
+            purpose: entry.purpose,
+            action: "exec",
+            targetSummary: entry.targetSummary,
+            outcome: entry.outcome === "ok" ? "ok" : "error",
+            ...entry.errorCode === void 0 ? {} : { errorCode: entry.errorCode },
+            durationMs: entry.durationMs
+          });
+        }
+      });
       return new RpcRouter(
         void 0,
         this.logger,
@@ -101575,7 +102626,9 @@ var HostPluginRuntime = class {
           () => harnessSessionGeneration(this.harnessVersion) === "v3",
           (threadId) => this.codex.resolveThreadWorkspace(context.connectionId, threadId),
           (sessionId) => this.acp.resolveUploadWorkspace(context.connectionId, sessionId)
-        ), void 0, context.transportMode)
+        ), void 0, context.transportMode),
+        remoteFs,
+        remoteExec
       );
     }, this.logger);
     if (config2.serverUrl !== void 0) {
@@ -101912,7 +102965,8 @@ var HostPluginRuntime = class {
       this.webSocketFactory,
       this.config.forceRelay ? void 0 : () => loadNodeRtcFactory({ routeTargets: this.config.serverUrl === void 0 ? [] : [this.config.serverUrl] }),
       () => this.hostCapabilities(),
-      this.harnessVersion
+      this.harnessVersion,
+      this.admitPeer
     );
   }
   async readHarnessVersion() {
@@ -101922,6 +102976,7 @@ var HostPluginRuntime = class {
   }
   hostCapabilities() {
     const capabilities = ["workspace.upload.v1"];
+    if (this.directAccess !== void 0) capabilities.push(DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY);
     if (this.loopbackPorts.length > 0) capabilities.push("loopback.http-ws.v1");
     if (this.localGateway?.supportsCarrier === true) {
       capabilities.push(
@@ -101968,7 +103023,7 @@ var HostPluginRuntime = class {
   acpAvailable(command) {
     if (command === "opencode") {
       try {
-        if (existsSync5("/usr/local/bin/opencode") || existsSync5("/var/lib/dsh/.opencode/bin/opencode")) return true;
+        if (existsSync6("/usr/local/bin/opencode") || existsSync6("/var/lib/dsh/.opencode/bin/opencode")) return true;
       } catch {
       }
     }
@@ -102019,8 +103074,8 @@ function isPlainRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/pinned-tls.ts
-import { createHash as createHash8, timingSafeEqual as timingSafeEqual2, X509Certificate as X509Certificate3 } from "node:crypto";
+// packages/plugin/src/pinned-tls.ts
+import { createHash as createHash9, timingSafeEqual as timingSafeEqual2, X509Certificate as X509Certificate3 } from "node:crypto";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { checkServerIdentity as checkServerIdentity2 } from "node:tls";
 function fingerprintBytes(fingerprint3) {
@@ -102036,7 +103091,7 @@ function publicKeyBytes(certificate) {
   return new X509Certificate3(certificate.raw).publicKey.export({ type: "spki", format: "der" });
 }
 function verifyPinned(certificate, expected) {
-  const actual = createHash8("sha256").update(publicKeyBytes(certificate)).digest();
+  const actual = createHash9("sha256").update(publicKeyBytes(certificate)).digest();
   return actual.length === expected.length && timingSafeEqual2(actual, expected) ? void 0 : new Error("Server certificate public key does not match the pinned fingerprint.");
 }
 function createPinnedFetch(fingerprint3) {
@@ -102062,7 +103117,7 @@ function createPinnedFetch(fingerprint3) {
       headers[key] = value;
     });
     const body = init.body;
-    return await new Promise((resolve9, reject) => {
+    return await new Promise((resolve10, reject) => {
       const request = httpsRequest(url2, { method, headers, agent, signal: init.signal ?? void 0 }, (response) => {
         const chunks = [];
         response.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
@@ -102072,7 +103127,7 @@ function createPinnedFetch(fingerprint3) {
             if (value === void 0) continue;
             responseHeaders[key] = Array.isArray(value) ? value.join(", ") : String(value);
           }
-          resolve9(new Response(Buffer.concat(chunks), {
+          resolve10(new Response(Buffer.concat(chunks), {
             status: response.statusCode ?? 502,
             statusText: response.statusMessage ?? "",
             headers: responseHeaders
@@ -102111,7 +103166,7 @@ function createPinnedAdaptiveWebSocket(fingerprint3) {
   return (url2) => factory(url2);
 }
 
-// src/plugin-route-dispatcher.ts
+// packages/plugin/src/plugin-route-dispatcher.ts
 function createPluginRouteDispatcher(readConnection, readPort, peer) {
   let cookie;
   return async (route, body, signal) => {
@@ -102158,15 +103213,15 @@ function createPluginRouteDispatcher(readConnection, readPort, peer) {
   };
 }
 function withSignal(pending, signal) {
-  return new Promise((resolve9, reject) => {
+  return new Promise((resolve10, reject) => {
     const onAbort = () => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });
     if (signal.aborted) onAbort();
-    void pending.then(resolve9, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    void pending.then(resolve10, reject).finally(() => signal.removeEventListener("abort", onAbort));
   });
 }
 
-// src/remote-tools.ts
+// packages/plugin/src/remote-tools.ts
 var emptyInput = external_exports.object({}).strict();
 var workspaceInput = external_exports.object({ hostId: external_exports.string().min(1).max(256) }).strict();
 var string8 = { type: "string" };
@@ -102182,7 +103237,7 @@ var workspaceSchema = object4(
   { backend: string8, workspaceId: string8, path: string8, title: string8 },
   ["backend", "workspaceId", "path", "title"]
 );
-function remoteDiscoveryTools(resolve9) {
+function remoteDiscoveryTools(resolve10) {
   const output2 = (schema) => ({
     schema,
     render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
@@ -102190,12 +103245,12 @@ function remoteDiscoveryTools(resolve9) {
   const run = async (signal, query) => {
     const lifetime = AbortSignal.any([signal, AbortSignal.timeout(12e4)]);
     lifetime.throwIfAborted();
-    const client = resolve9();
+    const client = resolve10();
     if (client === void 0) throw new Error("REMOTE_UNAVAILABLE: Configure Remote and sign in through the local Remote panel first.");
     try {
       const result = await query(client, lifetime);
       lifetime.throwIfAborted();
-      if (resolve9() !== client) throw new Error("Remote runtime changed.");
+      if (resolve10() !== client) throw new Error("Remote runtime changed.");
       return result;
     } catch {
       lifetime.throwIfAborted();
@@ -102235,7 +103290,7 @@ function remoteDiscoveryTools(resolve9) {
     }
   ];
 }
-function remoteSessionTools(resolve9) {
+function remoteSessionTools(resolve10) {
   const target3 = {
     hostId: { ...string8, description: "Exact hostId from remote_list_hosts." },
     backend: { type: "string", enum: ["harness"], description: "Session operations currently support native Harness only." },
@@ -102296,11 +103351,11 @@ function remoteSessionTools(resolve9) {
       sessionToolInputs[name2].parse(args);
       const signal = AbortSignal.any([exec2.signal, AbortSignal.timeout(name2 === "remote_upload_file" ? 60 * 6e4 : 12e4)]);
       signal.throwIfAborted();
-      const client = resolve9();
+      const client = resolve10();
       if (!client) throw new Error("REMOTE_UNAVAILABLE: Sign in through the local Remote panel.");
       try {
         const result = await client.runSessionTool(name2, args, signal);
-        if (resolve9() !== client) throw new RemoteSessionToolError("REMOTE_AUTHORITY_CHANGED: Inspect remote state; do not replay mutations.");
+        if (resolve10() !== client) throw new RemoteSessionToolError("REMOTE_AUTHORITY_CHANGED: Inspect remote state; do not replay mutations.");
         return result;
       } catch (error62) {
         if (error62 instanceof RemoteSessionToolError) throw error62;
@@ -102309,29 +103364,29 @@ function remoteSessionTools(resolve9) {
     }
   }));
 }
-function installRemoteDiscoveryTools(ctx, resolve9) {
+function installRemoteDiscoveryTools(ctx, resolve10) {
   ctx.inject(["tools"], (toolContext) => {
     const tools = toolContext.get("tools");
-    for (const definition of [...remoteDiscoveryTools(resolve9), ...remoteSessionTools(resolve9)]) {
+    for (const definition of [...remoteDiscoveryTools(resolve10), ...remoteSessionTools(resolve10)]) {
       toolContext.effect(() => tools.register(definition));
     }
   });
 }
 
-// src/hmr-safe-settings.ts
+// packages/plugin/src/hmr-safe-settings.ts
 var PUMP_KEY = Symbol.for("ds-harness-remote.hmr-safe-settings-pump");
 function createPump() {
   const queue = [];
   let wake;
-  let sleeping = new Promise((resolve9) => {
-    wake = resolve9;
+  let sleeping = new Promise((resolve10) => {
+    wake = resolve10;
   });
   void (async () => {
     for (; ; ) {
       if (queue.length === 0) {
         await sleeping;
-        sleeping = new Promise((resolve9) => {
-          wake = resolve9;
+        sleeping = new Promise((resolve10) => {
+          wake = resolve10;
         });
       }
       const job = queue.shift();
@@ -102345,8 +103400,8 @@ function createPump() {
   })();
   return {
     enqueue(run) {
-      return new Promise((resolve9, reject) => {
-        queue.push({ run, resolve: resolve9, reject });
+      return new Promise((resolve10, reject) => {
+        queue.push({ run, resolve: resolve10, reject });
         wake();
       });
     }
@@ -102361,7 +103416,7 @@ function runHmrSafe(run, hmr) {
   });
 }
 
-// src/update-check.ts
+// packages/plugin/src/update-check.ts
 var DIST_TAG_URLS = [
   "https://registry.npmjs.org/-/package/ds-harness-remote/dist-tags",
   "https://registry.npmmirror.com/-/package/ds-harness-remote/dist-tags"
@@ -102422,18 +103477,18 @@ var PluginUpdateChecker = class {
    * before the mirror is consulted.
    */
   fetchLatestVersion() {
-    return new Promise((resolve9) => {
+    return new Promise((resolve10) => {
       let pending = DIST_TAG_URLS.length;
       let settled = false;
       const settle2 = (latest) => {
         if (settled) return;
         if (latest !== void 0) {
           settled = true;
-          resolve9(latest);
+          resolve10(latest);
           return;
         }
         pending -= 1;
-        if (pending === 0) resolve9(void 0);
+        if (pending === 0) resolve10(void 0);
       };
       if (pending === 0) {
         settle2(void 0);
@@ -102463,7 +103518,7 @@ var PluginUpdateChecker = class {
   }
 };
 
-// src/tui-event-source.ts
+// packages/plugin/src/tui-event-source.ts
 async function assertRemoteEventSource(gateway) {
   const peerGateway = gateway.createPeer?.();
   if (peerGateway?.peer === void 0) {
@@ -102488,7 +103543,7 @@ async function assertRemoteEventSource(gateway) {
   }
 }
 
-// src/owner-peer.ts
+// packages/plugin/src/owner-peer.ts
 function ownerPeerConstructor(connectionExports) {
   const candidate = typeof connectionExports.Peer === "function" ? connectionExports.Peer : connectionExports.OperatorPeer;
   return typeof candidate === "function" ? candidate : void 0;
@@ -102511,7 +103566,7 @@ function createOwnerPeerFactory(ctx, constructor, connection) {
   };
 }
 
-// src/remote-file-content-provider.ts
+// packages/plugin/src/remote-file-content-provider.ts
 var REMOTE_FILE_SAVE_AS_MAX_BYTES = 100 * 1024 * 1024;
 var REMOTE_FILE_FAST_SAVE_AS_MAX_BYTES = 1024 * 1024 * 1024;
 function createRemoteFileContentProvider(call, options = {}) {
@@ -102584,10 +103639,10 @@ function decodeBase64(value) {
   return bytes;
 }
 
-// src/cli.ts
+// packages/plugin/src/cli.ts
 import { stat as stat9 } from "node:fs/promises";
 import { hostname as hostname5 } from "node:os";
-import { join as join17 } from "node:path";
+import { join as join19 } from "node:path";
 var QR_POLL_INTERVAL_MS = 2e3;
 var TERMINAL_QR_MARGIN = 4;
 async function runCli(args = process.argv.slice(2), dependencies = {}) {
@@ -102679,7 +103734,7 @@ async function status(args, runtime) {
     `Server: ${serverUrl}`,
     "Host control: enabled"
   ];
-  if (!await exists3(join17(directory, "device.json"))) {
+  if (!await exists3(join19(directory, "device.json"))) {
     lines.push("Device: not initialized", "Authorization: logged out", "Credential: unavailable");
     write2(runtime.stdout, `${lines.join("\n")}
 
@@ -102739,9 +103794,9 @@ async function logout(args, runtime) {
   }
   const directory = serverStorageDirectory(root2, serverUrl, "host");
   const [hasDevice, hasKey, hasCredentials] = await Promise.all([
-    exists3(join17(directory, "device.json")),
-    exists3(join17(directory, "device.key")),
-    exists3(join17(directory, "server-credentials.json"))
+    exists3(join19(directory, "device.json")),
+    exists3(join19(directory, "device.key")),
+    exists3(join19(directory, "server-credentials.json"))
   ]);
   if (!hasDevice && !hasKey && !hasCredentials) {
     await new ServerCredentialStore(directory).clear();
@@ -102811,7 +103866,7 @@ function resolveDependencies(input4) {
     stdout: input4.stdout ?? process.stdout,
     stderr: input4.stderr ?? process.stderr,
     now: input4.now ?? Date.now,
-    wait: input4.wait ?? ((milliseconds) => new Promise((resolve9) => setTimeout(resolve9, milliseconds))),
+    wait: input4.wait ?? ((milliseconds) => new Promise((resolve10) => setTimeout(resolve10, milliseconds))),
     renderQr: input4.renderQr ?? renderTerminalQr,
     createIdentityStore: input4.createIdentityStore ?? ((options) => new IdentityStore(options)),
     createHostApi: input4.createHostApi ?? ((serverUrl, store) => new HostServerApi(serverUrl, store))
@@ -102884,7 +103939,7 @@ async function exists3(path) {
 var CliUsageError = class extends Error {
 };
 
-// src/acp.ts
+// packages/plugin/src/acp.ts
 var AcpGateway = class {
   constructor(adapters) {
     this.adapters = adapters;
@@ -102926,7 +103981,7 @@ var AcpGateway = class {
   }
 };
 
-// src/index.ts
+// packages/plugin/src/index.ts
 var name = "ds-harness-remote";
 var legacyLoaderModuleNames = /* @__PURE__ */ new Set(["@dsh-remote/plugin"]);
 var pluginSettingsNamespace = "ds-harness-remote";
@@ -103337,16 +104392,29 @@ export {
   ConnectionRejectedError,
   CursorAcpClient,
   CursorAcpError,
+  DATA_BOUNDARY_PREFIX,
+  DIRECT_EXEC_CAPABILITY,
+  DIRECT_FILE_MAX_BYTES,
+  DIRECT_FS_CAPABILITY,
+  EXEC_METHOD,
+  FS_CHUNK_BASE64_MAX,
+  FS_CHUNK_BYTES,
+  FS_METHODS,
   HARNESS_REMOTE_ALLOWLIST,
   HOST_CAPABILITIES,
   HarnessRemoteBridge,
   HostPluginRuntime,
   HostServerApi,
   HostServerConnection,
+  IMAGE_READ_MAX_BYTES,
   IdentityInvalidError,
   IdentityStore,
   PluginControlRuntime,
+  RELAY_FILE_MAX_BYTES,
+  RemoteExecBridge,
   RemoteFileViewerBridge,
+  RemoteFsBridge,
+  RemoteFsGuard,
   RemoteSessionTools,
   RemoteTypertGateway2 as RemoteTypertGateway,
   RpcError,
@@ -103356,14 +104424,33 @@ export {
   ServerCredentialStore,
   ServerCredentialsInvalidError,
   TypertGatewaySwitch,
+  androidStorageStatus,
   apply,
   applyTuiHost,
+  assertAndroidStorage,
+  assertNotSensitiveCommand,
+  auditSchema,
   createOwnerPeerFactory,
   createPinnedAdaptiveWebSocket,
   createPinnedFetch,
   createPinnedWebSocketFactory,
   createRemoteFileContentProvider,
+  execRunParams,
   fingerprint2 as fingerprint,
+  fsDeleteParams,
+  fsListParams,
+  fsMethodSchemas,
+  fsMkdirParams,
+  fsMoveParams,
+  fsReadChunkParams,
+  fsReadTextParams,
+  fsRootsParams,
+  fsSearchParams,
+  fsStatParams,
+  fsWriteAbortParams,
+  fsWriteChunkParams,
+  fsWriteCommitParams,
+  fsWriteOpenParams,
   name,
   ownerPeerConstructor,
   prepareDefaultIdentityDirectory,

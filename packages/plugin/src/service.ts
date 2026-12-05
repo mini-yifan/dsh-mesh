@@ -14,6 +14,9 @@ import {
 } from './harness-version.js'
 import type { SafeLogger } from './logging.js'
 import { RpcRouter } from './rpc-router.js'
+import { RemoteFsBridge } from './remote-fs-bridge.js'
+import { RemoteExecBridge } from './remote-exec-bridge.js'
+import { DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 import { RemoteFileViewerBridge, type FileViewerHostServiceLike } from './file-viewer-bridge.js'
 import {
   HostServerApi,
@@ -64,6 +67,32 @@ export interface HostRemoteStatus {
   connectedClients: HostConnectedClient[]
 }
 
+/** Direct FS & Exec wiring supplied by the embedding Mesh plugin (per Host). */
+export interface DirectAccessHostConfig {
+  /** Mesh stateDir; protected as a credential root and used for audit storage. */
+  stateDir: string
+  /** Guest platform name (`android` enables the three-state storage check). */
+  platform: string
+  /** Semantic roots advertised by `mesh.fs.roots`. */
+  workspacePaths?: readonly string[]
+  /**
+   * Inbound audit sink. The peer identity is filled from the Noise-authenticated
+   * connection by the runtime, never from the request body (TD-7).
+   */
+  auditInbound?: (entry: {
+    peerDeviceId: string
+    peerName: string
+    purpose: string
+    kind: 'fs_read' | 'fs_write' | 'fs_transfer' | 'fs_manage' | 'exec'
+    action: string
+    targetSummary: string
+    bytes?: number
+    outcome: 'ok' | 'rejected' | 'permission_denied' | 'error'
+    errorCode?: string
+    durationMs: number
+  }) => void
+}
+
 export class HostPluginRuntime {
   readonly connections: ConnectionController
   private readonly terminalOwners = new Map<string, string>()
@@ -110,6 +139,8 @@ export class HostPluginRuntime {
       platform: string
       membershipId: string
     }) => boolean,
+    /** Direct FS & Exec channel; omitted on non-Mesh embeddings. */
+    private readonly directAccess?: DirectAccessHostConfig,
   ) {
     this.terminalEnabled = config.terminal.enabled
     this.loopbackPorts = [...config.loopback.ports]
@@ -156,6 +187,42 @@ export class HostPluginRuntime {
       // plugin is activated.
       const dispatcher = this.pluginRoutes?.(peerGateway?.peer)
       const pluginRoute = dispatcher === undefined ? undefined : new PluginRouteBridge(dispatcher, this.logger)
+      // Peer identity comes from the Noise-authenticated connection, never from
+      // the request body. The trusted-peer directory supplies the human name.
+      const peerName = this.identities.trustedPeer(context.peerDeviceId)?.name.trim() ?? ''
+      const inboundAudit = this.directAccess?.auditInbound
+      const fsAudit = inboundAudit === undefined ? undefined : (entry: {
+        purpose: string
+        action: string
+        targetSummary: string
+        bytes?: number
+        outcome: 'ok' | 'rejected' | 'permission_denied' | 'error'
+        errorCode?: string
+        durationMs: number
+      }) => {
+        const kind = entry.action.startsWith('fs_') || ['writeOpen', 'writeChunk', 'writeCommit', 'mkdir', 'move', 'delete'].includes(entry.action)
+          ? 'fs_write' as const
+          : 'fs_read' as const
+        inboundAudit?.({ peerDeviceId: context.peerDeviceId, peerName, kind, ...entry })
+      }
+      const remoteFs = this.directAccess === undefined ? undefined : new RemoteFsBridge({
+        stateDir: this.directAccess.stateDir,
+        platform: this.directAccess.platform,
+        workspacePaths: this.directAccess.workspacePaths,
+        transportMode: context.transportMode,
+        audit: fsAudit,
+      })
+      const remoteExec = this.directAccess === undefined ? undefined : new RemoteExecBridge({
+        audit: inboundAudit === undefined ? undefined : (entry) => {
+          inboundAudit?.({
+            peerDeviceId: context.peerDeviceId, peerName, kind: 'exec',
+            purpose: entry.purpose, action: 'exec', targetSummary: entry.targetSummary,
+            outcome: entry.outcome === 'ok' ? 'ok' : 'error',
+            ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode }),
+            durationMs: entry.durationMs,
+          })
+        },
+      })
       return new RpcRouter(
         undefined,
         this.logger,
@@ -174,6 +241,8 @@ export class HostPluginRuntime {
           threadId => this.codex.resolveThreadWorkspace(context.connectionId, threadId),
           sessionId => this.acp.resolveUploadWorkspace(context.connectionId, sessionId),
         ), undefined, context.transportMode),
+        remoteFs,
+        remoteExec,
       )
     }, this.logger)
     if (config.serverUrl !== undefined) {
@@ -537,6 +606,7 @@ export class HostPluginRuntime {
 
   private hostCapabilities(): string[] {
     const capabilities: string[] = ['workspace.upload.v1']
+    if (this.directAccess !== undefined) capabilities.push(DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY)
     if (this.loopbackPorts.length > 0) capabilities.push('loopback.http-ws.v1')
     if (this.localGateway?.supportsCarrier === true) {
       capabilities.push(

@@ -197,6 +197,20 @@ export const rpcMethods = [
   'acp.session.cancel',
   'acp.session.set_mode',
   'plugin.route.call',
+  'mesh.fs.roots',
+  'mesh.fs.list',
+  'mesh.fs.stat',
+  'mesh.fs.search',
+  'mesh.fs.readText',
+  'mesh.fs.readChunk',
+  'mesh.fs.writeOpen',
+  'mesh.fs.writeChunk',
+  'mesh.fs.writeCommit',
+  'mesh.fs.writeAbort',
+  'mesh.fs.mkdir',
+  'mesh.fs.move',
+  'mesh.fs.delete',
+  'mesh.exec.run',
 ] as const
 
 export const remoteEvents = [

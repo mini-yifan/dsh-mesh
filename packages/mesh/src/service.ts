@@ -15,6 +15,11 @@ import {
   type ResolvedConfig,
 } from 'ds-harness-remote/internal'
 import type { ResolvedMeshConfig } from './config.js'
+import { MeshAuditLog, type MeshAuditEntry, type MeshAuditInput, type MeshAuditQuery } from './audit-log.js'
+import {
+  DIRECT_EXEC_CAPABILITY, DIRECT_FS_CAPABILITY, EXEC_METHOD,
+  RemoteFsBridge, RemoteExecBridge, type FsMethod,
+} from 'ds-harness-remote/internal'
 import { MeshPeers } from './peers.js'
 import { pairMesh, unpairMesh, type PairingInput } from './pair.js'
 import {
@@ -133,6 +138,8 @@ export class MeshService {
   private hostNudgedAt = 0
   /** A link created by startLink and not yet completed by finishLink. */
   private pendingLink?: { serverUrl: string; linkId: string; nonce: string; expiresAt: number; deviceName: string }
+  /** Append-only bidirectional interconnect audit log (TD-7). Shared with MeshHost. */
+  readonly auditLog: MeshAuditLog
 
   constructor(
     private readonly config: ResolvedMeshConfig,
@@ -151,6 +158,7 @@ export class MeshService {
       hostDeviceId: this.state?.node?.hostDeviceId ?? 'local',
       self: true,
     }
+    this.auditLog = new MeshAuditLog(config.stateDir, this.localNode.name)
   }
 
   private defaultDeviceName(): string {
@@ -521,6 +529,144 @@ export class MeshService {
   nodes(): MeshNode[] {
     const self = { ...this.localNode, online: true, self: true }
     return [self, ...(this.peers?.nodes() ?? [])]
+  }
+
+  /**
+   * Issue one `mesh.fs.*` RPC to a paired device's Host over the raw secure
+   * channel (not the allowlisted Harness Gateway). Old peers return
+   * CAPABILITY_NOT_SUPPORTED so the tool can suggest upgrading or falling back
+   * to device_agent (TD-1).
+   */
+  async fsCall<T = unknown>(nodeId: string, method: FsMethod, params: unknown, signal?: AbortSignal): Promise<T> {
+    const client = await this.secureClientFor(nodeId, DIRECT_FS_CAPABILITY)
+    return await client.rpc(method, params, signal) as T
+  }
+
+  /** Issue one `mesh.exec.run` RPC. */
+  async execCall<T = unknown>(nodeId: string, params: unknown, signal?: AbortSignal): Promise<T> {
+    const client = await this.secureClientFor(nodeId, DIRECT_EXEC_CAPABILITY)
+    return await client.rpc(EXEC_METHOD, params, signal) as T
+  }
+
+  /** In-process Host bridges for `device: "local"` (no secure RPC needed). */
+  private localFs?: RemoteFsBridge
+  private localExec?: RemoteExecBridge
+
+  async localFsCall<T = unknown>(method: FsMethod, params: unknown): Promise<T> {
+    this.localFs ??= new RemoteFsBridge({
+      stateDir: this.config.stateDir,
+      platform: this.config.platform,
+      audit: entry => this.auditLog.append({
+        direction: 'inbound', localDeviceName: this.localNode.name,
+        peerNodeId: 'local', peerDeviceName: this.localNode.name, actor: 'orb-agent',
+        purpose: entry.purpose, kind: 'fs_read', action: entry.action,
+        targetSummary: entry.targetSummary, approval: 'not_applicable',
+        outcome: entry.outcome === 'ok' ? 'ok' : 'error',
+        ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode }),
+        durationMs: entry.durationMs,
+      }),
+    })
+    return await this.localFs.call(method, params) as T
+  }
+
+  async localExecCall<T = unknown>(params: unknown): Promise<T> {
+    this.localExec ??= new RemoteExecBridge({
+      audit: entry => this.auditLog.append({
+        direction: 'inbound', localDeviceName: this.localNode.name,
+        peerNodeId: 'local', peerDeviceName: this.localNode.name, actor: 'orb-agent',
+        purpose: entry.purpose, kind: 'exec', action: 'exec',
+        targetSummary: entry.targetSummary, approval: 'not_applicable',
+        outcome: entry.outcome === 'ok' ? 'ok' : 'error',
+        ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode }),
+        durationMs: entry.durationMs,
+      }),
+    })
+    return await this.localExec.run(params) as T
+  }
+
+  /** Cached `harness.transport.describe` capability sets, keyed by nodeId. */
+  private readonly capabilityCache = new Map<string, Promise<Set<string>>>()
+
+  /** Resolve the raw Noise client for a peer, enforcing online + capability. */
+  private async secureClientFor(nodeId: string, capability: string): Promise<{
+    rpc: (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
+  }> {
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('offline', 'The target device has no active secure connection.', 503)
+    }
+    const rpc = client.rpc.bind(client) as (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
+    let probe = this.capabilityCache.get(nodeId)
+    if (probe === undefined) {
+      probe = (async () => {
+        try {
+          const description = await rpc('harness.transport.describe', {}) as { capabilities?: unknown }
+          return new Set(Array.isArray(description?.capabilities)
+            ? description.capabilities.filter((value): value is string => typeof value === 'string')
+            : [])
+        } catch {
+          // An old peer: let the actual fs/exec RPC produce METHOD_NOT_FOUND and
+          // translate it to CAPABILITY_NOT_SUPPORTED at the tool boundary.
+          return new Set<string>()
+        }
+      })()
+      this.capabilityCache.set(nodeId, probe)
+    }
+    const capabilities = await probe
+    if (capabilities.size > 0 && !capabilities.has(capability)) {
+      throw new MeshError('capability_not_supported', 'The target device does not support this direct-access capability; upgrade its plugin.', 502)
+    }
+    return { rpc }
+  }
+
+  /** Local side of a direct-access call: record the outbound audit entry. */
+  recordOutboundAudit(entry: Omit<MeshAuditInput, 'direction'>): MeshAuditEntry {
+    return this.auditLog.append({ ...entry, direction: 'outbound' })
+  }
+
+  /** Inbound audit sink handed to MeshHost; peer identity is Noise-verified. */
+  inboundAuditSink(): (entry: {
+    peerDeviceId: string
+    peerName: string
+    purpose: string
+    kind: MeshAuditInput['kind']
+    action: string
+    targetSummary: string
+    bytes?: number
+    outcome: MeshAuditInput['outcome']
+    errorCode?: string
+    durationMs: number
+  }) => void {
+    return entry => {
+      this.auditLog.append({
+        direction: 'inbound',
+        localDeviceName: this.localNode.name,
+        peerNodeId: entry.peerDeviceId,
+        peerDeviceName: entry.peerName,
+        actor: 'orb-agent',
+        purpose: entry.purpose,
+        kind: entry.kind,
+        action: entry.action,
+        targetSummary: entry.targetSummary,
+        ...(entry.bytes === undefined ? {} : { bytes: entry.bytes }),
+        approval: 'not_applicable',
+        outcome: entry.outcome,
+        ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode }),
+        durationMs: entry.durationMs,
+      })
+    }
+  }
+
+  auditList(query: MeshAuditQuery = {}): { items: MeshAuditEntry[]; total: number } {
+    return this.auditLog.list(query)
+  }
+
+  auditClear(): { ok: true; cleared: number } {
+    return { ok: true, cleared: this.auditLog.clear() }
   }
 
   prefs(): MeshPrefs {
@@ -1200,7 +1346,7 @@ export class MeshService {
       // resolveConfig's `.min(32)` check, so omit the field entirely instead.
       ...(state.fingerprint === '' ? {} : { serverFingerprint: state.fingerprint }),
       deviceName: this.effectiveNodeName(),
-      forceRelay: true,
+      forceRelay: this.config.forceRelay,
       terminal: { enabled: false },
       remoteTools: { enabled: false },
       hostControl: { enabled: false },

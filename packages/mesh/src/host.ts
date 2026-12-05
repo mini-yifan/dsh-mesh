@@ -16,6 +16,7 @@ import {
   type OwnerPeerServiceLike,
   type ResolvedConfig,
   type TypertGatewayLike,
+  type DirectAccessHostConfig,
 } from 'ds-harness-remote/internal'
 import { join } from 'node:path'
 import type { ResolvedMeshConfig } from './config.js'
@@ -39,8 +40,15 @@ export class MeshHost {
   private prefsProvider: () => { allowIncoming: boolean; allowedCallers: string[] } =
     () => ({ allowIncoming: true, allowedCallers: [] })
 
+  /** Set by index.ts once the MeshService (and its audit log) exists. */
+  private directAccess?: DirectAccessHostConfig
+
   setPrefsProvider(provider: () => { allowIncoming: boolean; allowedCallers: string[] }): void {
     this.prefsProvider = provider
+  }
+
+  setDirectAccess(directAccess: DirectAccessHostConfig): void {
+    this.directAccess = directAccess
   }
 
   constructor(
@@ -133,6 +141,7 @@ export class MeshHost {
       serverApi,
       createPinnedWebSocketFactory(state.fingerprint),
       peer => this.admit(peer),
+      this.directAccess,
     )
     try {
       await runtime.start()
@@ -209,7 +218,9 @@ export function resolveHostRuntimeConfig(state: MeshState, config: ResolvedMeshC
     // resolveConfig's `.min(32)` check, so omit the field entirely instead.
     ...(state.fingerprint === '' ? {} : { serverFingerprint: state.fingerprint }),
     deviceName: state.node?.name ?? persisted ?? config.deviceName ?? `${config.platform}-node`,
-    forceRelay: true,
+    // TD-5: LAN/P2P first, Relay as the automatic fallback. Profiles that keep
+    // the old behavior set `forceRelay: true` in the Mesh plugin config.
+    forceRelay: config.forceRelay,
     terminal: { enabled: false },
     remoteTools: { enabled: false },
     hostControl: { enabled: true },

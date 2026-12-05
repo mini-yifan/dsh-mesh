@@ -194,6 +194,21 @@ export function registerMeshRoutes(
         }
         if (method === 'GET' && path === '/interactions') { json(res, 200, { items: service.interactions() }); return }
         if (method === 'GET' && path === '/tasks') { json(res, 200, { items: service.tasks() }); return }
+        if (method === 'GET' && path === '/audit') {
+          const direction = url.searchParams.get('direction') ?? 'all'
+          if (direction !== 'all' && direction !== 'outbound' && direction !== 'inbound') {
+            throw new MeshError('invalid_direction', 'The audit direction filter is invalid.', 400)
+          }
+          const peerNodeId = url.searchParams.get('peerNodeId') ?? undefined
+          const limit = Number(url.searchParams.get('limit') ?? 100)
+          json(res, 200, service.auditList({
+            direction,
+            ...(peerNodeId === undefined ? {} : { peerNodeId }),
+            ...(Number.isFinite(limit) ? { limit } : {}),
+          }))
+          return
+        }
+        if (method === 'DELETE' && path === '/audit') { json(res, 200, service.auditClear()); return }
         if (method === 'POST' && path === '/dev/computer-use') {
           const input = record(await body(req))
           json(res, 200, await service.createLocalComputerUseSession(

@@ -29,6 +29,14 @@ export function apply(ctx: Context, entry: MeshConfig | undefined = undefined): 
     // The Host runtime asks this on every inbound connection: the machine
     // owner's allowIncoming / allowedCallers preferences are the answer.
     host.setPrefsProvider(() => service.prefs())
+    // Direct FS & Exec Host bridges need the stateDir (credential guard),
+    // platform and the inbound audit sink owned by MeshService.
+    host.setDirectAccess({
+      stateDir: config.stateDir,
+      platform: config.platform,
+      ...(config.receiveDir === undefined ? {} : { workspacePaths: [config.receiveDir] }),
+      auditInbound: service.inboundAuditSink(),
+    })
     try {
       ;(runtimeContext as unknown as { provide(name: string, value: unknown): void }).provide('mesh', service)
     } catch (error) {

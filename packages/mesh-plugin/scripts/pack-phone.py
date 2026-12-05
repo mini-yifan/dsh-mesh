@@ -46,7 +46,7 @@ def main() -> None:
     # what tsdown emits, so a new chunk is picked up without editing this list.
     lib = sorted(path for path in BUNDLE.glob("*.mjs") if path.is_file())
     entries = {path.name for path in lib}
-    for required in ("index.mjs", "device-agent.mjs", "return-files.mjs"):
+    for required in ("index.mjs", "device-agent.mjs", "return-files.mjs", "remote-direct-tools.mjs"):
         if required not in entries:
             fail(f"bundle/{required} is missing")
     for path in lib:
@@ -66,6 +66,7 @@ def main() -> None:
             ".": "./lib/index.mjs",
             "./device-agent": "./lib/device-agent.mjs",
             "./return-files": "./lib/return-files.mjs",
+            "./remote-direct-tools": "./lib/remote-direct-tools.mjs",
             "./package.json": "./package.json",
         },
         "files": ["lib", "dsh-plugin.json", "cordis.patch.yml"],

@@ -1,0 +1,551 @@
+/**
+ * Host-side `mesh.fs.*` implementation (design doc §3.1 / TD-4 / TD-6 / TD-8).
+ *
+ * One instance is created per authenticated peer connection, so the inbound
+ * audit sink already knows the Noise-verified peer identity. All filesystem
+ * access goes through `RemoteFsGuard` (sensitive paths + symlink escapes) and
+ * `assertAndroidStorage` (three-state permission detection) before touching
+ * disk. Writes are staged in a hidden temp file and atomically renamed.
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  closeSync, existsSync, lstatSync, mkdirSync, openSync,
+  readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeSync,
+} from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { z } from 'zod'
+import { RpcError } from './safe-error.js'
+import {
+  DIRECT_FILE_MAX_BYTES, FS_CHUNK_BYTES, RELAY_FILE_MAX_BYTES,
+  fsMethodSchemas, type FsMethod, type FsEntry, type FsRoot,
+  type AndroidStorageStatus,
+} from './remote-direct-contract.js'
+import {
+  RemoteFsGuard, androidStorageStatus, assertAndroidStorage, fileKind,
+} from './remote-fs-guard.js'
+
+/** What the Host records for each inbound RPC (TD-7). */
+export interface InboundFsAudit {
+  purpose: string
+  action: string
+  targetSummary: string
+  bytes?: number
+  outcome: 'ok' | 'rejected' | 'permission_denied' | 'error'
+  errorCode?: string
+  durationMs: number
+}
+
+export type InboundFsAuditSink = (entry: InboundFsAudit) => void
+
+export interface RemoteFsBridgeOptions {
+  stateDir: string
+  platform: string
+  /** Extra semantic roots (e.g. the DSH workspace path). */
+  workspacePaths?: readonly string[]
+  transportMode?: () => string | undefined
+  audit?: InboundFsAuditSink
+}
+
+interface Upload {
+  id: string
+  path: string
+  tempPath: string
+  totalBytes: number
+  received: number
+  overwrite: boolean
+  existed: boolean
+  handle: number
+  createdAt: number
+}
+
+const UPLOAD_TTL_MS = 10 * 60 * 1000
+const MAX_SEARCH_FILES = 20_000
+
+export class RemoteFsBridge {
+  private readonly guard: RemoteFsGuard
+  private readonly uploads = new Map<string, Upload>()
+  private readonly expiryTimer: ReturnType<typeof setInterval>
+
+  constructor(private readonly options: RemoteFsBridgeOptions) {
+    this.guard = new RemoteFsGuard({ stateDir: options.stateDir, extraDenied: [] })
+    this.expiryTimer = setInterval(() => this.expire(), 60_000)
+    this.expiryTimer.unref?.()
+  }
+
+  closeAll(): void {
+    clearInterval(this.expiryTimer)
+    for (const upload of this.uploads.values()) {
+      try { closeSync(upload.handle) } catch { /* already closed */ }
+      try { rmSync(upload.tempPath, { force: true }) } catch { /* best effort */ }
+    }
+    this.uploads.clear()
+  }
+
+  /** Dispatch one `mesh.fs.*` method. `params` is already allowlisted by the router. */
+  async call(method: FsMethod, rawParams: unknown): Promise<unknown> {
+    const startedAt = performance.now()
+    const schema = fsMethodSchemas[method]
+    let params: Record<string, unknown>
+    try {
+      params = schema.parse(rawParams) as Record<string, unknown>
+    } catch (error) {
+      if (error instanceof z.ZodError) throw new RpcError('INVALID_MESSAGE', 'The mesh.fs request is invalid.')
+      throw error
+    }
+    const purpose = (params.audit as { purpose?: string } | undefined)?.purpose ?? ''
+    const action = method.replace('mesh.fs.', '')
+    try {
+      const result = await this.dispatch(method, params)
+      this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, result)
+      return result
+    } catch (error) {
+      const code = error instanceof RpcError ? error.code : 'IO_ERROR'
+      const outcome = code === 'ANDROID_STORAGE_PERMISSION_DENIED'
+        || code === 'ANDROID_STORAGE_RESTART_REQUIRED' ? 'permission_denied' : 'error'
+      this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt)
+      throw error
+    }
+  }
+
+  private record(
+    purpose: string, action: string, targetSummary: string,
+    outcome: InboundFsAudit['outcome'], errorCode: string | undefined,
+    startedAt: number, result?: unknown,
+  ): void {
+    if (this.options.audit === undefined || purpose === '') return
+    const bytes = typeof result === 'object' && result !== null && 'bytes' in result
+      ? Number((result as { bytes?: number }).bytes ?? 0)
+      : undefined
+    this.options.audit({
+      purpose, action, targetSummary, bytes, outcome, errorCode,
+      durationMs: Math.round(performance.now() - startedAt),
+    })
+  }
+
+  private summaryOf(method: FsMethod, params: Record<string, unknown>): string {
+    const path = typeof params.path === 'string' ? params.path
+      : typeof params.root === 'string' ? params.root
+        : typeof params.fromPath === 'string' ? params.fromPath : ''
+    return `${method}(${path.slice(0, 240)})`
+  }
+
+  private async dispatch(method: FsMethod, params: Record<string, unknown>): Promise<unknown> {
+    switch (method) {
+      case 'mesh.fs.roots': return this.roots()
+      case 'mesh.fs.list': return this.list(params as never)
+      case 'mesh.fs.stat': return this.stat(params as never)
+      case 'mesh.fs.search': return this.search(params as never)
+      case 'mesh.fs.readText': return this.readText(params as never)
+      case 'mesh.fs.readChunk': return this.readChunk(params as never)
+      case 'mesh.fs.writeOpen': return this.writeOpen(params as never)
+      case 'mesh.fs.writeChunk': return this.writeChunk(params as never)
+      case 'mesh.fs.writeCommit': return this.writeCommit(params as never)
+      case 'mesh.fs.writeAbort': return this.writeAbort(params as never)
+      case 'mesh.fs.mkdir': return this.mkdir(params as never)
+      case 'mesh.fs.move': return this.move(params as never)
+      case 'mesh.fs.delete': return this.remove(params as never)
+      default: throw new RpcError('METHOD_NOT_FOUND', 'Unknown mesh.fs method.')
+    }
+  }
+
+  private assertPath(path: string): string {
+    const resolved = this.guard.resolve(path)
+    assertAndroidStorage(resolved, this.options.platform)
+    return resolved
+  }
+
+  private storageStatus(): AndroidStorageStatus {
+    return androidStorageStatus(this.options.platform)
+  }
+
+  private roots(): {
+    platform: string
+    home: string
+    roots: FsRoot[]
+    storageStatus: AndroidStorageStatus
+    storageHint?: string
+  } {
+    const h = process.env.HOME ?? process.env.USERPROFILE ?? '/root'
+    const candidates: Array<{ id: string; label: string; path: string }> = this.options.platform === 'android'
+      ? [
+          { id: 'sdcard', label: '内部共享存储', path: '/sdcard' },
+          { id: 'download', label: '下载', path: '/sdcard/Download' },
+          { id: 'dcim', label: '相册', path: '/sdcard/DCIM' },
+          { id: 'screenshots', label: '截图', path: '/sdcard/Pictures/Screenshots' },
+          { id: 'wechat', label: '微信文件', path: '/sdcard/Android/data/com.tencent.mm/MicroMsg/Download' },
+          { id: 'qq', label: 'QQ 文件', path: '/sdcard/Android/data/com.tencent.mobileqq/Tencent/QQfile_recv' },
+          { id: 'workspace', label: '默认工作区', path: '/root/workspace' },
+        ]
+      : [
+          { id: 'home', label: '用户主目录', path: h },
+          { id: 'desktop', label: '桌面', path: join(h, 'Desktop') },
+          { id: 'downloads', label: '下载', path: join(h, 'Downloads') },
+          { id: 'documents', label: '文档', path: join(h, 'Documents') },
+          ...(this.options.workspacePaths ?? []).map((path, i) => ({
+            id: `workspace-${i}`, label: 'DSH 工作区', path,
+          })),
+          ...windowsDrives(),
+        ]
+    const status = this.storageStatus()
+    const roots = candidates.map(root => {
+      let exists = false
+      let writable = false
+      try {
+        const info = statSync(root.path)
+        exists = info.isDirectory()
+        writable = exists && isWritable(root.path)
+      } catch { /* missing root is reported as exists: false */ }
+      return { ...root, exists, writable }
+    })
+    const hint = status === 'permission_denied'
+      ? '手机端尚未开启「访问所有文件」系统权限，请先在手机端 dsh-Go 或系统设置中开启后再试。'
+      : status === 'restart_required'
+        ? '权限已开启，请在手机端重启引擎以挂载 /sdcard。'
+        : undefined
+    return {
+      platform: this.options.platform,
+      home: h,
+      roots,
+      storageStatus: status,
+      ...(hint === undefined ? {} : { storageHint: hint }),
+    }
+  }
+
+  private list(params: {
+    path: string; sort?: 'name' | 'mtime' | 'size'; order?: 'asc' | 'desc'
+    includeHidden?: boolean; limit?: number; cursor?: number
+  }): { path: string; entries: FsEntry[]; total: number; truncated: boolean } {
+    const path = this.assertPath(params.path)
+    const info = statSync(path)
+    if (!info.isDirectory()) throw new RpcError('IO_ERROR', 'The target is not a directory.')
+    const names = readdirSync(path)
+    const entries: FsEntry[] = []
+    for (const name of names) {
+      if (!params.includeHidden && name.startsWith('.')) continue
+      const child = join(path, name)
+      try {
+        const st = lstatSync(child)
+        entries.push({
+          name,
+          path: child,
+          type: st.isDirectory() ? 'directory' : st.isFile() ? 'file' : 'other',
+          ...(st.isFile() ? { size: st.size } : {}),
+          mtimeMs: st.mtimeMs,
+        })
+      } catch { /* broken symlink: skip */ }
+    }
+    const sort = params.sort ?? 'name'
+    const order = params.order ?? 'asc'
+    entries.sort((a, b) => {
+      const av = sort === 'name' ? a.name : sort === 'size' ? (a.size ?? 0) : (a.mtimeMs ?? 0)
+      const bv = sort === 'name' ? b.name : sort === 'size' ? (b.size ?? 0) : (b.mtimeMs ?? 0)
+      const cmp = typeof av === 'string' && typeof bv === 'string'
+        ? av.localeCompare(bv) : Number(av) - Number(bv)
+      return order === 'desc' ? -cmp : cmp
+    })
+    const cursor = params.cursor ?? 0
+    const limit = params.limit ?? 500
+    return {
+      path,
+      entries: entries.slice(cursor, cursor + limit),
+      total: entries.length,
+      truncated: cursor + limit < entries.length,
+    }
+  }
+
+  private stat(params: { path: string }): {
+    exists: boolean; path: string; type: 'file' | 'directory' | 'other'
+    size: number; mtimeMs: number; mime?: string; isText: boolean; isImage: boolean
+  } {
+    const path = this.assertPath(params.path)
+    try {
+      const st = statSync(path)
+      const kind = fileKind(basename(path))
+      return {
+        exists: true, path,
+        type: st.isDirectory() ? 'directory' : st.isFile() ? 'file' : 'other',
+        size: st.size, mtimeMs: st.mtimeMs,
+        ...(kind.mime === undefined ? {} : { mime: kind.mime }),
+        isText: kind.isText && st.isFile(), isImage: kind.isImage && st.isFile(),
+      }
+    } catch {
+      return {
+        exists: false, path, type: 'other', size: 0, mtimeMs: 0,
+        isText: false, isImage: false,
+      }
+    }
+  }
+
+  private search(params: {
+    root: string; glob?: string; query?: string; maxResults?: number; maxDepth?: number
+  }): { root: string; matches: Array<{ path: string; type: string; size?: number; mtimeMs?: number; line?: number; preview?: string }>; truncated: boolean } {
+    const root = this.assertPath(params.root)
+    if (params.glob === undefined && params.query === undefined) {
+      throw new RpcError('INVALID_MESSAGE', 'A glob or content query is required.')
+    }
+    const pattern = params.glob === undefined ? undefined : globToRegExp(params.glob)
+    const maxResults = Math.min(params.maxResults ?? 100, 500)
+    const maxDepth = Math.min(params.maxDepth ?? 8, 20)
+    const matches: Array<{ path: string; type: string; size?: number; mtimeMs?: number; line?: number; preview?: string }> = []
+    let visited = 0
+    let truncated = false
+    const walk = (dir: string, depth: number): void => {
+      if (matches.length >= maxResults || visited >= MAX_SEARCH_FILES) { truncated = true; return }
+      if (depth > maxDepth) return
+      let names: string[]
+      try { names = readdirSync(dir) } catch { return }
+      for (const name of names) {
+        if (matches.length >= maxResults || visited >= MAX_SEARCH_FILES) { truncated = true; return }
+        const child = join(dir, name)
+        let st
+        try { st = lstatSync(child) } catch { continue }
+        visited += 1
+        if (st.isDirectory()) {
+          if (!name.startsWith('.')) walk(child, depth + 1)
+          continue
+        }
+        if (!st.isFile()) continue
+        const nameMatch = pattern === undefined || pattern.test(name)
+        if (nameMatch && params.query === undefined) {
+          matches.push({ path: child, type: 'file', size: st.size, mtimeMs: st.mtimeMs })
+          continue
+        }
+        if (params.query !== undefined && st.size <= 8 * 1024 * 1024) {
+          for (const hit of this.readTextLines(child, params.query)) {
+            matches.push({ path: child, type: 'file', size: st.size, mtimeMs: st.mtimeMs, ...hit })
+            if (matches.length >= maxResults) break
+          }
+        }
+      }
+    }
+    walk(root, 0)
+    return { root, matches, truncated }
+  }
+
+  private readTextLines(path: string, query: string): Array<{ line: number; preview: string }> {
+    let text: string
+    try { text = readFileSync(path, 'utf8') } catch { return [] }
+    const needle = query.toLowerCase()
+    const lines = text.split('\n')
+    const hits: Array<{ line: number; preview: string }> = []
+    for (let i = 0; i < lines.length && hits.length < 20; i += 1) {
+      if (lines[i].toLowerCase().includes(needle)) {
+        hits.push({ line: i + 1, preview: lines[i].trim().slice(0, 240) })
+      }
+    }
+    return hits
+  }
+
+  private readText(params: {
+    path: string; startLine?: number; lineCount?: number; maxBytes?: number
+  }): { path: string; text: string; startLine: number; endLine: number; totalLines: number; truncated: boolean; mtimeMs: number; size: number } {
+    const path = this.assertPath(params.path)
+    const st = statSync(path)
+    if (!st.isFile()) throw new RpcError('IO_ERROR', 'The target is not a file.')
+    const maxBytes = params.maxBytes ?? 512 * 1024
+    const handle = openSync(path, 'r')
+    let buffer: Buffer
+    try {
+      buffer = Buffer.alloc(Math.min(st.size, maxBytes))
+      readSync(handle, buffer, 0, buffer.length, 0)
+    } finally {
+      closeSync(handle)
+    }
+    const lines = buffer.toString('utf8').split('\n')
+    const startLine = Math.max(1, params.startLine ?? 1)
+    const lineCount = Math.min(params.lineCount ?? 200, 5000)
+    const slice = lines.slice(startLine - 1, startLine - 1 + lineCount)
+    return {
+      path,
+      text: slice.join('\n'),
+      startLine,
+      endLine: startLine - 1 + slice.length,
+      totalLines: lines.length,
+      truncated: st.size > maxBytes || startLine - 1 + lineCount < lines.length,
+      mtimeMs: st.mtimeMs,
+      size: st.size,
+    }
+  }
+
+  private versionOf(path: string): string {
+    const st = statSync(path)
+    return createHash('sha256').update(`${st.size}:${st.mtimeMs}:${st.ino}`).digest('hex').slice(0, 32)
+  }
+
+  private readChunk(params: {
+    path: string; offset: number; length: number; expectedVersion?: string
+  }): { path: string; version: string; size: number; offset: number; dataBase64: string; eof: boolean } {
+    const path = this.assertPath(params.path)
+    const st = statSync(path)
+    if (!st.isFile()) throw new RpcError('IO_ERROR', 'The target is not a file.')
+    const version = this.versionOf(path)
+    if (params.expectedVersion !== undefined && params.expectedVersion !== version) {
+      throw new RpcError('IO_ERROR', 'The file changed during transfer; retry the read.')
+    }
+    const length = Math.min(params.length, FS_CHUNK_BYTES)
+    const handle = openSync(path, 'r')
+    const buffer = Buffer.alloc(Math.min(length, Math.max(0, st.size - params.offset)))
+    try {
+      if (buffer.length > 0) readSync(handle, buffer, 0, buffer.length, params.offset)
+    } finally {
+      closeSync(handle)
+    }
+    return {
+      path, version, size: st.size, offset: params.offset,
+      dataBase64: buffer.toString('base64'),
+      eof: params.offset + buffer.length >= st.size,
+    }
+  }
+
+  private maxBytes(): number {
+    const mode = this.options.transportMode?.()
+    return mode === 'Relay' ? RELAY_FILE_MAX_BYTES : DIRECT_FILE_MAX_BYTES
+  }
+
+  private writeOpen(params: {
+    path: string; totalBytes: number; overwrite: boolean; createParents?: boolean
+  }): { uploadId: string; resolvedPath: string; existed: boolean } {
+    const path = this.assertPath(params.path)
+    if (params.totalBytes > this.maxBytes()) {
+      throw new RpcError('FILE_TOO_LARGE', 'The file exceeds the current transport limit.')
+    }
+    const existed = existsSync(path)
+    if (existed && !params.overwrite) {
+      throw new RpcError('ALREADY_EXISTS', 'The target path already exists.', { path })
+    }
+    if (params.createParents === true) mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    // Stage beside the target inside the same resolved directory, so a symlink
+    // swap after open cannot redirect the final rename outside it.
+    const tempPath = join(dirname(path), `.dsh-mesh-tmp-${randomUUID()}`)
+    const handle = openSync(tempPath, 'wx', 0o600)
+    const upload: Upload = {
+      id: randomUUID(), path, tempPath, totalBytes: params.totalBytes,
+      received: 0, overwrite: params.overwrite, existed, handle,
+      createdAt: Date.now(),
+    }
+    this.uploads.set(upload.id, upload)
+    return { uploadId: upload.id, resolvedPath: path, existed }
+  }
+
+  private writeChunk(params: { uploadId: string; offset: number; dataBase64: string }): { receivedBytes: number } {
+    const upload = this.uploads.get(params.uploadId)
+    if (upload === undefined) throw new RpcError('INVALID_MESSAGE', 'Unknown upload id.')
+    const data = Buffer.from(params.dataBase64, 'base64')
+    if (data.toString('base64') !== params.dataBase64) {
+      throw new RpcError('INVALID_MESSAGE', 'Malformed base64 chunk.')
+    }
+    if (params.offset !== upload.received) {
+      throw new RpcError('INVALID_MESSAGE', 'Chunk offset does not match the stream position.')
+    }
+    if (upload.received + data.length > upload.totalBytes) {
+      throw new RpcError('INVALID_MESSAGE', 'Chunk exceeds the declared total size.')
+    }
+    writeSync(upload.handle, data, 0, data.length, params.offset)
+    upload.received += data.length
+    return { receivedBytes: upload.received }
+  }
+
+  private writeCommit(params: { uploadId: string }): { path: string; bytes: number; mtimeMs: number; overwritten: boolean } {
+    const upload = this.uploads.get(params.uploadId)
+    if (upload === undefined) throw new RpcError('INVALID_MESSAGE', 'Unknown upload id.')
+    this.uploads.delete(params.uploadId)
+    try {
+      closeSync(upload.handle)
+      if (upload.received !== upload.totalBytes) {
+        throw new RpcError('INVALID_MESSAGE', 'The upload is incomplete.')
+      }
+      if (!upload.overwrite && existsSync(upload.path)) {
+        throw new RpcError('ALREADY_EXISTS', 'The target path already exists.', { path: upload.path })
+      }
+      renameSync(upload.tempPath, upload.path)
+      const st = statSync(upload.path)
+      return { path: upload.path, bytes: st.size, mtimeMs: st.mtimeMs, overwritten: upload.existed }
+    } catch (error) {
+      try { rmSync(upload.tempPath, { force: true }) } catch { /* best effort */ }
+      if (error instanceof RpcError) throw error
+      throw new RpcError('IO_ERROR', 'The write could not be committed.')
+    }
+  }
+
+  private writeAbort(params: { uploadId: string }): { ok: true } {
+    const upload = this.uploads.get(params.uploadId)
+    if (upload !== undefined) {
+      this.uploads.delete(params.uploadId)
+      try { closeSync(upload.handle) } catch { /* already closed */ }
+      try { rmSync(upload.tempPath, { force: true }) } catch { /* best effort */ }
+    }
+    return { ok: true }
+  }
+
+  private mkdir(params: { path: string; recursive?: boolean }): { path: string; created: boolean } {
+    const path = this.assertPath(params.path)
+    if (existsSync(path)) return { path, created: false }
+    mkdirSync(path, { recursive: params.recursive ?? false, mode: 0o700 })
+    return { path, created: true }
+  }
+
+  private move(params: { fromPath: string; toPath: string; overwrite: boolean }): { fromPath: string; toPath: string; overwritten: boolean } {
+    const { from, to } = this.guard.resolvePair(params.fromPath, params.toPath)
+    assertAndroidStorage(from, this.options.platform)
+    assertAndroidStorage(to, this.options.platform)
+    if (!existsSync(from)) throw new RpcError('NOT_FOUND', 'The source path does not exist.')
+    const overwritten = existsSync(to)
+    if (overwritten && !params.overwrite) {
+      throw new RpcError('ALREADY_EXISTS', 'The destination path already exists.', { path: to })
+    }
+    renameSync(from, to)
+    return { fromPath: from, toPath: to, overwritten }
+  }
+
+  private remove(params: { path: string; recursive?: boolean }): { path: string; deleted: true } {
+    const path = this.assertPath(params.path)
+    if (!existsSync(path)) throw new RpcError('NOT_FOUND', 'The target path does not exist.')
+    rmSync(path, { recursive: params.recursive ?? false, force: false })
+    return { path, deleted: true }
+  }
+
+  private expire(): void {
+    const now = Date.now()
+    for (const [id, upload] of this.uploads) {
+      if (now - upload.createdAt > UPLOAD_TTL_MS) {
+        this.uploads.delete(id)
+        try { closeSync(upload.handle) } catch { /* already closed */ }
+        try { rmSync(upload.tempPath, { force: true }) } catch { /* best effort */ }
+      }
+    }
+  }
+}
+
+function isWritable(path: string): boolean {
+  try {
+    // A probe file in the directory is the only portable cross-platform check.
+    const probe = join(path, `.dsh-write-probe-${process.pid}`)
+    const handle = openSync(probe, 'wx', 0o600)
+    closeSync(handle)
+    rmSync(probe, { force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function windowsDrives(): Array<{ id: string; label: string; path: string }> {
+  if (process.platform !== 'win32') return []
+  const drives: Array<{ id: string; label: string; path: string }> = []
+  for (let code = 'A'.charCodeAt(0); code <= 'Z'.charCodeAt(0); code += 1) {
+    const letter = String.fromCharCode(code)
+    const path = `${letter}:\\`
+    if (existsSync(path)) drives.push({ id: `drive-${letter.toLowerCase()}`, label: `磁盘 ${letter}:`, path })
+  }
+  return drives
+}
+
+/** Convert a simple glob (`*`, `?`, `**`) to a RegExp on the basename. */
+export function globToRegExp(glob: string): RegExp {
+  const parts = glob.split('**')
+  const escaped = parts.map(part => part
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '[^/\\\\]*')
+    .replace(/\?/g, '[^/\\\\]'))
+  return new RegExp(`^${escaped.join('.*')}$`, 'i')
+}

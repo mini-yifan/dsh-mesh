@@ -1,6 +1,6 @@
 {
   "name": "@dsh-mesh/plugin",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Orb Mesh v0 DSH plugin: pairing, multi-peer tree, remote sessions and device_agent.",
   "type": "module",
   "main": "./dist/index.js",
@@ -26,6 +26,11 @@
       "types": "./dist/return-files.d.ts",
       "import": "./dist/return-files.js",
       "default": "./dist/return-files.js"
+    },
+    "./remote-direct-tools": {
+      "types": "./dist/remote-direct-tools.d.ts",
+      "import": "./dist/remote-direct-tools.js",
+      "default": "./dist/remote-direct-tools.js"
     }
   },
   "files": [

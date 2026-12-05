@@ -7,6 +7,8 @@ import type { SafeLogger } from '../src/logging.js'
 import { RpcRouter } from '../src/rpc-router.js'
 import type { PluginRouteBridge } from '../src/plugin-route-bridge.js'
 import type { CodexPeerBridge } from '../src/codex/peer-bridge.js'
+import type { RemoteFsBridge } from '../src/remote-fs-bridge.js'
+import type { RemoteExecBridge } from '../src/remote-exec-bridge.js'
 
 describe('RpcRouter', () => {
   it('rejects every retired ApiProxy entry point without invoking the Typert bridge', async () => {
@@ -303,6 +305,28 @@ describe('RpcRouter', () => {
 
     const disabled = createRouter()
     const unavailable = await disabled.handle(createRpcRequest('plugin.route.call', { route: 'api/bot', body: {} }))
+    expect(unavailable).toMatchObject({ type: 'rpc.error', payload: { code: 'FEATURE_NOT_SUPPORTED' } })
+  })
+
+  it('routes mesh.fs.* and mesh.exec.run to the per-connection bridges', async () => {
+    const fsCall = vi.fn(async () => ({ entries: [] }))
+    const execRun = vi.fn(async () => ({ exitCode: 0, stdout: 'ok' }))
+    const router = new RpcRouter(
+      undefined, undefined, undefined, undefined, () => ['mesh.fs.v1', 'mesh.exec.v1'],
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      { call: fsCall } as unknown as RemoteFsBridge,
+      { run: execRun } as unknown as RemoteExecBridge,
+    )
+    const list = await router.handle(createRpcRequest('mesh.fs.list', { path: '/tmp', audit: { purpose: '列目录' } }))
+    expect(fsCall).toHaveBeenCalledWith('mesh.fs.list', { path: '/tmp', audit: { purpose: '列目录' } })
+    expect(list).toMatchObject({ type: 'rpc.response', payload: { result: { entries: [] } } })
+
+    const exec = await router.handle(createRpcRequest('mesh.exec.run', { command: 'echo ok', audit: { purpose: '查状态' } }))
+    expect(execRun).toHaveBeenCalledWith({ command: 'echo ok', audit: { purpose: '查状态' } })
+    expect(exec).toMatchObject({ type: 'rpc.response', payload: { result: { exitCode: 0 } } })
+
+    const disabled = createRouter()
+    const unavailable = await disabled.handle(createRpcRequest('mesh.fs.list', { path: '/tmp', audit: { purpose: 'x' } }))
     expect(unavailable).toMatchObject({ type: 'rpc.error', payload: { code: 'FEATURE_NOT_SUPPORTED' } })
   })
 })
