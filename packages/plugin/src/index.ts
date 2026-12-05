@@ -637,6 +637,10 @@ export { RemoteFsBridge } from './remote-fs-bridge.js'
 export { RemoteExecBridge } from './remote-exec-bridge.js'
 export { RemoteFsGuard, androidStorageStatus, assertAndroidStorage, assertNotSensitiveCommand } from './remote-fs-guard.js'
 export * from './remote-direct-contract.js'
+// The mesh peer manager opens its own ClientConnection per paired Host. Without
+// this factory every one of those tunnels is relay-only, so the direct FS/Exec
+// path can never select LAN/P2P regardless of how the bundle is packaged.
+export { loadNodeRtcFactory, loadWeriftFactory } from './werift-rtc.js'
 export type { DirectAccessHostConfig } from './service.js'
 export { CodexRemoteDomain } from './codex/domain.js'
 export { CodexPeerBridge } from './codex/peer-bridge.js'

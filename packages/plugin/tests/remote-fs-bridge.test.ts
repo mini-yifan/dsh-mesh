@@ -296,6 +296,36 @@ describe('RemoteFsBridge (TD-4)', () => {
     }
   })
 
+  it('logs one row per completed pull, not one per chunk (FR-5 / P0-1)', async () => {
+    const root = fresh()
+    const rows: Array<{ action: string; bytes?: number }> = []
+    const fs = new RemoteFsBridge({
+      stateDir: join(root, 'state'),
+      platform: process.platform,
+      audit: entry => rows.push({ action: entry.action, bytes: entry.bytes }),
+    })
+    try {
+      const payload = Buffer.alloc(300 * 1024, 0x62)
+      const file = join(root, 'pull.bin')
+      writeFileSync(file, payload)
+      rows.length = 0
+      let offset = 0
+      let chunks = 0
+      for (;;) {
+        const chunk = await fs.call('mesh.fs.readChunk', { path: file, offset, length: 128 * 1024, audit }) as
+          { eof: boolean; dataBase64: string }
+        chunks += 1
+        offset += Buffer.from(chunk.dataBase64, 'base64').length
+        if (chunk.eof) break
+      }
+      // The intermediate chunks are silent; the final one carries the only row.
+      expect(chunks).toBeGreaterThan(1)
+      expect(rows).toEqual([{ action: 'readChunk', bytes: payload.length }])
+    } finally {
+      fs.closeAll()
+    }
+  })
+
   it('does not write audit rows for chunk plumbing (P0-1)', async () => {
     const root = fresh()
     const rows: Array<{ action: string }> = []

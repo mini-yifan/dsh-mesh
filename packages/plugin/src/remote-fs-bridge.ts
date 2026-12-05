@@ -122,10 +122,19 @@ export class RemoteFsBridge {
       : undefined
     try {
       const result = await this.dispatch(method, params)
+      const completedPull = method === 'mesh.fs.readChunk'
+        && purpose !== ''
+        && (result as { eof?: boolean }).eof === true
       if (audit !== 'never' && audit !== 'failure-only') {
         this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, result)
       } else if (staged !== undefined && staged.purpose !== '') {
         this.record(staged.purpose, action, this.summaryOf(method, params), 'ok', undefined, staged.startedAt, result)
+      } else if (completedPull) {
+        // Chunks stay silent, but the target still has to record that a whole
+        // file left the device. The last chunk (`eof`) is the only terminal
+        // point a pull has, so that is where its single row lands.
+        this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, undefined,
+          (result as { size?: number }).size)
       }
       return result
     } catch (error) {
@@ -144,12 +153,12 @@ export class RemoteFsBridge {
   private record(
     purpose: string, action: string, targetSummary: string,
     outcome: InboundFsAudit['outcome'], errorCode: string | undefined,
-    startedAt: number, result?: unknown,
+    startedAt: number, result?: unknown, bytesOverride?: number,
   ): void {
     if (this.options.audit === undefined) return
-    const bytes = typeof result === 'object' && result !== null && 'bytes' in result
+    const bytes = bytesOverride ?? (typeof result === 'object' && result !== null && 'bytes' in result
       ? Number((result as { bytes?: number }).bytes ?? 0)
-      : undefined
+      : undefined)
     this.options.audit({
       purpose, action, targetSummary, bytes, outcome, errorCode,
       durationMs: Math.round(performance.now() - startedAt),

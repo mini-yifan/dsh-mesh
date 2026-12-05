@@ -4,6 +4,7 @@ import {
   IdentityStore,
   RemoteTypertGateway,
   SafeLogger,
+  loadNodeRtcFactory,
   type HostIdentity,
   type ResolvedConfig,
   type ServerHostDevice,
@@ -154,7 +155,14 @@ export class MeshPeers {
       requireIdentity: () => this.identity,
       server: this.server,
       config: this.runtimeConfig,
-      rtcFactoryProvider: async () => undefined,
+      // Real RTC factory: without it every mesh tunnel is relay-only. The
+      // server URL is passed as a route target so host candidates are limited
+      // to the interface that can actually reach the account server.
+      rtcFactoryProvider: this.config.forceRelay
+        ? async () => undefined
+        : () => loadNodeRtcFactory({
+            routeTargets: this.runtimeConfig.serverUrl === undefined ? [] : [this.runtimeConfig.serverUrl],
+          }),
       createWebSocket: this.createWebSocket,
       logger: this.logger,
       identities: this.identities,
