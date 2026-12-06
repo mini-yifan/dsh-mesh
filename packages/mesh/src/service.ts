@@ -916,7 +916,10 @@ export class MeshService {
     if (!result.ok) throw new MeshError(result.error.code, result.error.message, 502)
     const task = this.findTask(nodeId, sessionId)
     if (task !== undefined) {
+      task.status = 'running'
+      task.prompt = text.slice(0, 2000)
       task.updatedAt = Date.now()
+      this.taskIdleChecks.delete(task.taskId)
       saveState(this.config.stateDir, this.requireState())
     }
   }
@@ -957,15 +960,126 @@ export class MeshService {
     }
   }
 
+  private async clearRemoteQueue(
+    gateway: import('ds-harness-remote/internal').RemoteTypertGateway,
+    sessionId: string,
+  ): Promise<void> {
+    if (typeof gateway.open !== 'function') return
+    const lifetime = new AbortController()
+    let iterator: AsyncIterator<unknown> | undefined
+    try {
+      const source = await gateway.open('session/follow', {
+        args: { request: { address: { kind: 'session', sessionId }, maxMessages: 1 } },
+      }, lifetime.signal)
+      iterator = source[Symbol.asyncIterator]()
+      const first = await iterator.next()
+      const value = record(first.done ? undefined : first.value)
+      const projections = record(value.projections)
+      const values = record(projections.values)
+      const inbox = record(values.inbox)
+      const pendingIds: string[] = []
+      for (const bucket of ['next-turn', 'next-step']) {
+        const list = inbox[bucket]
+        if (!Array.isArray(list)) continue
+        for (const item of list) {
+          const id = record(item).id
+          if (typeof id === 'string' && id !== '') pendingIds.push(id)
+        }
+      }
+      for (const itemId of pendingIds) {
+        await gateway.dispatch('session/updateQueue', {
+          args: { request: { sessionId, itemId, action: { kind: 'remove' } } },
+        }, AbortSignal.timeout(5_000)).catch(() => undefined)
+      }
+    } catch {
+      // Best-effort queue cleanup: idle sessions or older peers may not expose inbox projections.
+    } finally {
+      lifetime.abort('queue-clear')
+      try { await iterator?.return?.() } catch { /* The stream is already closed. */ }
+    }
+  }
+
+  private async remoteSessionRunning(
+    gateway: import('ds-harness-remote/internal').RemoteTypertGateway,
+    sessionId: string,
+  ): Promise<boolean | undefined> {
+    const listed = await gateway.dispatch('session/list', { args: { _request: {} } }, AbortSignal.timeout(5_000)).catch(() => undefined)
+    if (listed?.ok !== true) return undefined
+    const items = record(listed.value).items
+    if (!Array.isArray(items)) return undefined
+    const row = items.map(record).find(item => item.sessionId === sessionId)
+    return typeof row?.running === 'boolean' ? row.running : undefined
+  }
+
+  /**
+   * Cancel a remote task session, drop pending queued messages, and wait briefly
+   * to confirm the remote session actually becomes idle.
+   */
+  async stopTaskSession(
+    nodeId: string,
+    sessionId: string,
+    options: { markCancelled?: boolean; timeoutMs?: number } = {},
+  ): Promise<{ stopped: boolean; wasRunning: boolean }> {
+    this.requireState()
+    const gateway = this.gatewayFor(nodeId)
+    const timeoutMs = options.timeoutMs ?? 8_000
+    const runningBefore = await this.remoteSessionRunning(gateway, sessionId)
+    await this.clearRemoteQueue(gateway, sessionId)
+    let wasRunning = runningBefore !== false
+    if (wasRunning) {
+      const result = await gateway.dispatch('session/cancel', { args: { request: { sessionId } } }, new AbortController().signal)
+      if (!result.ok) {
+        if (result.error.code === 'session/not-found') {
+          wasRunning = false
+        } else {
+          throw new MeshError(result.error.code, result.error.message, 502)
+        }
+      }
+    }
+    let stopped = !wasRunning
+    if (!stopped) {
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        const running = await this.remoteSessionRunning(gateway, sessionId)
+        if (running === false) {
+          stopped = true
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+      if (!stopped) {
+        const finalCheck = await this.remoteSessionRunning(gateway, sessionId)
+        if (finalCheck === false) stopped = true
+      }
+    }
+    if (stopped) {
+      await this.clearRemoteQueue(gateway, sessionId)
+    }
+    if (options.markCancelled === true && stopped) {
+      const task = this.findTask(nodeId, sessionId)
+      if (task !== undefined) {
+        task.status = 'cancelled'
+        task.updatedAt = Date.now()
+        this.taskIdleChecks.delete(task.taskId)
+        saveState(this.config.stateDir, this.requireState())
+      }
+    }
+    return { stopped, wasRunning }
+  }
+
   async cancel(nodeId: string, sessionId: string): Promise<void> {
     this.requireState()
     const gateway = this.gatewayFor(nodeId)
+    await this.clearRemoteQueue(gateway, sessionId)
     const result = await gateway.dispatch('session/cancel', { args: { request: { sessionId } } }, new AbortController().signal)
-    if (!result.ok) throw new MeshError(result.error.code, result.error.message, 502)
+    if (!result.ok && result.error.code !== 'session/not-found') {
+      throw new MeshError(result.error.code, result.error.message, 502)
+    }
     const task = this.findTask(nodeId, sessionId)
     if (task !== undefined) {
       task.status = 'cancelled'
       task.updatedAt = Date.now()
+      this.taskIdleChecks.delete(task.taskId)
       saveState(this.config.stateDir, this.requireState())
     }
   }
@@ -1172,10 +1286,11 @@ export class MeshService {
       : join(homedir(), 'Downloads', 'dsh-mesh', task.taskId)
   }
 
-  async waitTask(taskId: string, timeoutMs = SESSION_TIMEOUT_MS): Promise<MeshTask> {
+  async waitTask(taskId: string, timeoutMs = SESSION_TIMEOUT_MS, signal?: AbortSignal): Promise<MeshTask> {
     const state = this.requireState()
     const task = state.tasks.find(item => item.taskId === taskId)
     if (task === undefined) throw new MeshError('task_not_found', 'Task not found.', 404)
+    if (signal?.aborted) return task
     const peer = this.peers?.peer(task.targetNodeId)
     if (peer?.gateway === undefined) {
       // A user stop is already terminal; losing the peer must not turn it into a
@@ -1186,9 +1301,25 @@ export class MeshService {
     }
     const deadline = Date.now() + timeoutMs
     let idle = 0
-    while (Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 1_000))
+    while (Date.now() < deadline && !signal?.aborted) {
+      await new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+          resolve()
+          return
+        }
+        const onAbort = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve()
+        }, 1_000)
+        signal?.addEventListener('abort', onAbort, { once: true })
+      })
+      if (signal?.aborted) return task
       const listed = await peer.gateway.dispatch('session/list', { args: { _request: {} } }, new AbortController().signal).catch(() => undefined)
+      if (signal?.aborted) return task
       if (listed?.ok !== true) continue
       const items = record(listed.value).items
       const row = Array.isArray(items)
@@ -1208,6 +1339,7 @@ export class MeshService {
         idle = 0
       }
     }
+    if (signal?.aborted) return task
     if (task.status === 'running') task.status = 'unknown'
     task.updatedAt = Date.now()
     saveState(this.config.stateDir, state)

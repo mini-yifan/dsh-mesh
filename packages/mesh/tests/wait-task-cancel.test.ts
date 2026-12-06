@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMeshConfig } from '../src/config.js'
-import { remoteCompletionText } from '../src/device-agent.js'
+import { apply as applyDeviceAgent, remoteCompletionText } from '../src/device-agent.js'
 import { MeshService } from '../src/service.js'
 import type { MeshState } from '../src/state.js'
 import type { MeshTask } from '../src/types.js'
@@ -92,6 +92,166 @@ describe('remote task cancellation', () => {
     expect(text).toContain('状态：用户已手动停止')
     expect(text).toContain('不要重新启动它')
     expect(text).toContain('不要再次调用 device_agent')
+  })
+  it('resets a cancelled task back to running on mesh.prompt and clears queued items on stopTaskSession', async () => {
+    const dispatched: Array<{ endpoint: string; payload: unknown }> = []
+    let running = true
+    const service = makeService(task('cancelled'))
+    ;(service as unknown as {
+      peers: {
+        peer(): {
+          status: string
+          gateway: {
+            open(endpoint: string, payload: unknown): Promise<AsyncIterable<unknown>>
+            dispatch(endpoint: string, payload: unknown): Promise<{ ok: true; value: unknown }>
+          }
+        }
+      }
+    }).peers = {
+      peer: () => ({
+        status: 'online',
+        gateway: {
+          open: async () => ({
+            async *[Symbol.asyncIterator]() {
+              yield {
+                type: 'snapshot',
+                records: [],
+                cursor: 1,
+                projections: {
+                  values: {
+                    inbox: {
+                      'next-turn': [{ id: 'queued-1' }],
+                      'next-step': [],
+                    },
+                  },
+                },
+              }
+            },
+          }),
+          dispatch: async (endpoint: string, payload: unknown) => {
+            dispatched.push({ endpoint, payload })
+            if (endpoint === 'session/cancel') {
+              running = false
+              return { ok: true, value: { accepted: true } }
+            }
+            if (endpoint === 'session/list') {
+              return { ok: true, value: { items: [{ sessionId: 'session-remote', running }] } }
+            }
+            return { ok: true, value: { accepted: true } }
+          },
+        },
+      }),
+    }
+
+    await service.prompt('node-b', 'session-remote', 'new updated instruction')
+    expect(service.tasks()[0]?.status).toBe('running')
+    expect(service.tasks()[0]?.prompt).toBe('new updated instruction')
+
+    const stopped = await service.stopTaskSession('node-b', 'session-remote', { markCancelled: true, timeoutMs: 2_000 })
+    expect(stopped).toEqual({ stopped: true, wasRunning: true })
+    expect(service.tasks()[0]?.status).toBe('cancelled')
+    expect(dispatched.some(entry => entry.endpoint === 'session/updateQueue')).toBe(true)
+    expect(dispatched.some(entry => entry.endpoint === 'session/cancel')).toBe(true)
+  })
+
+  it('reports stopped: false when remote session remains running past timeout', async () => {
+    vi.useFakeTimers()
+    const service = makeService(task('running'))
+    ;(service as unknown as {
+      peers: { peer(): { status: string; gateway: { dispatch(endpoint: string): Promise<{ ok: true; value: unknown }> } } }
+    }).peers = {
+      peer: () => ({
+        status: 'online',
+        gateway: {
+          dispatch: async (endpoint: string) => {
+            if (endpoint === 'session/list') {
+              return { ok: true, value: { items: [{ sessionId: 'session-remote', running: true }] } }
+            }
+            return { ok: true, value: { accepted: true } }
+          },
+        },
+      }),
+    }
+    const pending = service.stopTaskSession('node-b', 'session-remote', { markCancelled: true, timeoutMs: 500 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    const result = await pending
+    expect(result).toEqual({ stopped: false, wasRunning: true })
+    // Status stays running because the remote task did not settle.
+    expect(service.tasks()[0]?.status).toBe('running')
+  })
+
+  it('aborts waitTask cleanly without mutating status when signal aborts', async () => {
+    vi.useFakeTimers()
+    const service = makeService(task('running'))
+    const controller = new AbortController()
+    const pending = service.waitTask('task-1', 10_000, controller.signal)
+    controller.abort()
+    const settled = await pending
+    expect(settled.status).toBe('running')
+  })
+
+  it('interrupts running remote task by default in device_agent and verifies stop in device_agent_stop', async () => {
+    const tools = new Map<string, any>()
+    const calls: string[] = []
+    let watchAborted = false
+    const existingTask = task('running')
+    const mesh = {
+      nodes: () => [{ nodeId: 'node-b', name: 'Win2', platform: 'win32', online: true, hostDeviceId: 'host-b' }],
+      tasks: () => [existingTask],
+      stopTaskSession: async (_nodeId: string, _sessionId: string, opts: { markCancelled?: boolean }) => {
+        calls.push(`stop:${opts.markCancelled ? 'cancel' : 'interrupt'}`)
+        return { stopped: true, wasRunning: true }
+      },
+      prompt: async () => {
+        calls.push('prompt')
+        existingTask.status = 'running'
+      },
+      waitTask: async (_taskId: string, _timeoutMs: number, signal?: AbortSignal) => {
+        return await new Promise((resolve) => {
+          signal?.addEventListener('abort', () => {
+            watchAborted = true
+            resolve(existingTask)
+          }, { once: true })
+        })
+      },
+    }
+    const ctx = {
+      get: (name: string) => name === 'mesh' ? mesh : undefined,
+      tools: { register: (definition: any) => { tools.set(definition.name, definition) } },
+    }
+    applyDeviceAgent(ctx as never)
+
+    const fakeCaller = {
+      whenIdle: async () => undefined,
+      followup: () => { throw new Error('aborted watch must not deliver followup') },
+      session: { id: 'orb-1', header: { cwd: '/tmp' } },
+    }
+
+    // Default interrupt mode on running session stops first, then prompts.
+    const updated = await tools.get('device_agent')!.execute(
+      { device: 'Win2', session_id: 'session-remote', task: 'switch to blue theme' },
+      { agent: fakeCaller },
+    )
+    expect(updated).toMatchObject({ accepted: true, interrupted: true, session_id: 'session-remote' })
+    expect(calls).toEqual(['stop:interrupt', 'prompt'])
+
+    // Explicit queue mode skips interrupt and aborts the earlier watcher before starting the next.
+    calls.length = 0
+    const queued = await tools.get('device_agent')!.execute(
+      { device: 'Win2', session_id: 'session-remote', task: 'after that, add sound', mode: 'queue' },
+      { agent: fakeCaller },
+    )
+    expect(queued).toMatchObject({ accepted: true, session_id: 'session-remote' })
+    expect(queued.interrupted).toBeUndefined()
+    expect(calls).toEqual(['prompt'])
+    expect(watchAborted).toBe(true)
+
+    // device_agent_stop is non-concurrency-safe and reports verified idle state.
+    calls.length = 0
+    expect(tools.get('device_agent_stop')!.isConcurrencySafe()).toBe(false)
+    const stopped = await tools.get('device_agent_stop')!.execute({ device: 'Win2', session_id: 'session-remote' })
+    expect(stopped).toMatchObject({ accepted: true, stopped: true, status: 'idle', device: 'Win2', session_id: 'session-remote' })
+    expect(calls).toEqual(['stop:cancel'])
   })
 })
 describe('remote session live stream', () => {

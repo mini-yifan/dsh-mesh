@@ -163,7 +163,7 @@ describe('remote normal session chat', () => {
       { device: 'Phone', session_id: 'normal-1' },
       {},
     )
-    expect(stopNormal).toEqual({ accepted: false })
+    expect(stopNormal).toMatchObject({ accepted: false, stopped: false })
   })
 
   it('creates a normal remote session without adding a task entry', async () => {

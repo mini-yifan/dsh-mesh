@@ -17,17 +17,55 @@ export const DEVICE_AGENT_STOP = 'device_agent_stop'
 const DESCRIPTION = 'Dispatch a task to the background Agent on another paired online device (Android phone, macOS Mac, or Windows PC) so it executes directly on that device. '
   + 'This is the preferred shortest path whenever work should be created, coded, built, tested, multi-step executed, or opened/operated on the target device (desktop software or phone Apps) — do not build locally and copy over. '
   + 'Pass attachments when the target needs local files; they upload before the task starts. The target can return files via mesh_return_files (downloaded under .mesh-in/<taskId>). '
+  + 'When updating or modifying an existing remote task, pass its session_id directly: mode defaults to "interrupt", which immediately stops the running remote step, clears pending queue items, and runs the updated instruction right away (pass mode: "queue" only if the user explicitly asks to wait for the current task to finish first). '
   + 'For simple cross-device file lookup/read/transfer, a quick single-file edit, or one short command, prefer remote_fs_* / remote_exec instead. '
   + 'Call device_agent_devices first if paired device names or online status are unknown. Omit workspace for the target default workspace (dsh_orb on desktop, default-workspace on Android). '
-  + 'Returns as soon as queued; do not poll. Wait for the completion notice.'
+  + 'Returns as soon as accepted; do not poll. Wait for the completion notice.'
 
 const DEVICES_DESCRIPTION = 'List paired Interconnect (互联) devices (Android phones, macOS Macs, Windows PCs), their online status, and their available workspaces. '
   + 'Call this before device_agent when you need to discover the target device name or check whether a phone/computer is online.'
 const STATUS_DESCRIPTION = 'List cross-device tasks started by device_agent, with the target device and remote session id.'
-const STOP_DESCRIPTION = 'Stop the current turn of a cross-device task started by device_agent.'
+const STOP_DESCRIPTION = 'Stop a cross-device task started by device_agent, drop pending queued messages, and wait briefly to confirm the remote session actually becomes idle. '
+  + 'Never tell the user a remote task is stopped unless this tool returns stopped: true.'
 
 export function apply(ctx: Context): void {
   const mesh = ctx.get('mesh', false) as MeshService | undefined
+  const sessionLocks = new Map<string, Promise<void>>()
+  const activeWatches = new Map<string, AbortController>()
+
+  async function withSessionLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+    const previous = sessionLocks.get(key) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = previous.then(() => current, () => current)
+    sessionLocks.set(key, tail)
+    await previous.catch(() => undefined)
+    try {
+      return await operation()
+    } finally {
+      release()
+      if (sessionLocks.get(key) === tail) sessionLocks.delete(key)
+    }
+  }
+
+  function abortActiveWatch(key: string): void {
+    const existing = activeWatches.get(key)
+    if (existing !== undefined) {
+      activeWatches.delete(key)
+      existing.abort()
+    }
+  }
+
+  function startCompletionWatch(key: string, task: MeshTask, target: MeshNode, caller: Agent): void {
+    abortActiveWatch(key)
+    const watch = new AbortController()
+    activeWatches.set(key, watch)
+    void notifyCompletion(mesh!, task, target, caller, watch.signal).finally(() => {
+      if (activeWatches.get(key) === watch) activeWatches.delete(key)
+    })
+  }
 
   ctx.tools.register(defineTool({
     name: DEVICE_AGENT,
@@ -36,7 +74,15 @@ export function apply(ctx: Context): void {
       device: { type: 'string', required: true, description: 'Target device name or nodeId.' },
       task: { type: 'string', required: true, description: 'Task text for the target background Agent.' },
       workspace: { type: 'string', description: 'Target workspace title, path or id. Omit to use the target dsh_orb (floating-ball) workspace.' },
-      session_id: { type: 'string', description: 'Existing remote task session to continue.' },
+      session_id: { type: 'string', description: 'Existing remote task session to continue or update.' },
+      mode: {
+        type: 'string',
+        enum: ['interrupt', 'queue'],
+        description:
+          'Only used with session_id when that remote task is currently running. '
+          + '"interrupt" (default): immediately cancel the running step, clear pending queue, and run the updated task. '
+          + '"queue": wait for the current task to finish first (only when the user explicitly asks to wait).',
+      },
       attachments: {
         type: 'array',
         items: { type: 'string' },
@@ -52,6 +98,8 @@ export function apply(ctx: Context): void {
           device: { type: 'string' },
           task_id: { type: 'string' },
           session_id: { type: 'string' },
+          interrupted: { type: 'boolean' },
+          interrupt_pending: { type: 'boolean' },
           reason: { type: 'string' },
           files: {
             type: 'array',
@@ -72,10 +120,22 @@ export function apply(ctx: Context): void {
       },
       render: (_args, value) => {
         if (value.accepted) {
+          const suffix = Array.isArray(value.files) && value.files.length > 0 ? ` with ${value.files.length} attachment(s)` : ''
+          if (value.interrupted === true) {
+            return [{
+              type: 'text',
+              text: `Interrupted the previous step and sent the updated task to ${value.device ?? 'remote device'} (session ${value.session_id ?? 'pending'})${suffix}.`,
+            }]
+          }
+          if (value.interrupt_pending === true) {
+            return [{
+              type: 'text',
+              text: `Requested stop of the previous step and sent the updated task to ${value.device ?? 'remote device'} (session ${value.session_id ?? 'pending'}; it will start as soon as the previous step finishes stopping)${suffix}.`,
+            }]
+          }
           return [{
             type: 'text',
-            text: `Sent to ${value.device ?? 'remote device'} (session ${value.session_id ?? 'pending'})`
-              + `${Array.isArray(value.files) && value.files.length > 0 ? ` with ${value.files.length} attachment(s)` : ''}.`,
+            text: `Sent to ${value.device ?? 'remote device'} (session ${value.session_id ?? 'pending'})${suffix}.`,
           }]
         }
         const parts = [`Not sent: ${value.reason ?? 'unknown reason'}.`]
@@ -105,11 +165,25 @@ export function apply(ctx: Context): void {
       },
     },
     isConcurrencySafe: () => true,
-    presentCall: args => ({ card: 'generic', title: 'Device agent', kind: 'execute', rawInput: { device: args.device, task: args.task } }),
+    presentCall: args => ({
+      card: 'generic',
+      title: 'Device agent',
+      kind: 'execute',
+      rawInput: {
+        device: args.device,
+        task: args.task,
+        ...(args.session_id === undefined ? {} : { session_id: args.session_id }),
+        ...(args.mode === undefined ? {} : { mode: args.mode }),
+      },
+    }),
     async execute(args, exec): Promise<any> {
       if (mesh === undefined) return { accepted: false, reason: 'mesh_unavailable' }
       const taskText = args.task.trim()
       if (taskText === '') throw new Error('device_agent task must not be empty')
+      const mode = args.mode ?? 'interrupt'
+      if (mode !== 'interrupt' && mode !== 'queue') {
+        throw new Error(`device_agent mode must be "interrupt" or "queue", not "${String(mode)}"`)
+      }
       const callerWorkspace = exec.agent?.session?.header?.cwd
       const callerSessionId = exec.agent?.session?.id
       const attachments = (args.attachments ?? []).map(value => {
@@ -126,20 +200,41 @@ export function apply(ctx: Context): void {
       }
       if (!target.online) return { accepted: false, device: target.name, reason: 'offline' }
       if (args.session_id !== undefined && args.session_id.trim() !== '') {
+        const sessionId = args.session_id.trim()
         if (attachments.length > 0) {
           return { accepted: false, device: target.name, reason: 'attachments_require_new_task' }
         }
-        const existing = mesh.tasks().find(task => task.sessionId === args.session_id && task.targetNodeId === target.nodeId)
-        if (existing === undefined) return { accepted: false, device: target.name, reason: 'session_not_remote_controllable' }
-        await mesh.prompt(target.nodeId, existing.sessionId, taskText)
-        if (exec.agent !== undefined) void notifyCompletion(mesh, existing, target, exec.agent)
-        return {
-          accepted: true,
-          device: target.name,
-          task_id: existing.taskId,
-          session_id: existing.sessionId,
-          files: existing.files,
-        }
+        const lockKey = `${target.nodeId}:${sessionId}`
+        return withSessionLock(lockKey, async () => {
+          const existing = mesh.tasks().find(task => task.sessionId === sessionId && task.targetNodeId === target.nodeId)
+          if (existing === undefined) return { accepted: false, device: target.name, reason: 'session_not_remote_controllable' }
+          // Abort the previous completion watch before interrupting or reprompting so
+          // the superseded run cannot emit a stale or false "user stopped" notice.
+          abortActiveWatch(lockKey)
+          let interrupted = false
+          let interruptPending = false
+          if (mode === 'interrupt') {
+            if (typeof mesh.stopTaskSession === 'function') {
+              const stopResult = await mesh.stopTaskSession(target.nodeId, existing.sessionId, { markCancelled: false })
+              interrupted = stopResult.wasRunning && stopResult.stopped
+              interruptPending = stopResult.wasRunning && !stopResult.stopped
+            } else if (existing.status === 'running') {
+              await mesh.cancel(target.nodeId, existing.sessionId)
+              interrupted = true
+            }
+          }
+          await mesh.prompt(target.nodeId, existing.sessionId, taskText)
+          if (exec.agent !== undefined) startCompletionWatch(lockKey, existing, target, exec.agent)
+          return {
+            accepted: true,
+            device: target.name,
+            task_id: existing.taskId,
+            session_id: existing.sessionId,
+            ...(interrupted ? { interrupted: true } : {}),
+            ...(interruptPending ? { interrupt_pending: true } : {}),
+            files: existing.files,
+          }
+        })
       }
       const tree = await mesh.tree()
       const treeNode = tree.nodes.find(node => node.nodeId === target.nodeId)
@@ -183,7 +278,7 @@ export function apply(ctx: Context): void {
         ...(callerWorkspace === undefined ? {} : { receiveRoot: callerWorkspace }),
         ...(callerSessionId === undefined ? {} : { callerSessionId }),
       })
-      if (exec.agent !== undefined) void notifyCompletion(mesh, task, target, exec.agent)
+      if (exec.agent !== undefined) startCompletionWatch(`${target.nodeId}:${task.sessionId}`, task, target, exec.agent)
       return {
         accepted: true,
         device: target.name,
@@ -315,19 +410,51 @@ export function apply(ctx: Context): void {
       session_id: { type: 'string', required: true, description: 'Remote task session id.' },
     },
     output: {
-      schema: { type: 'object', additionalProperties: true, properties: { accepted: { type: 'boolean', required: true } } },
-      render: (_args, value) => [{ type: 'text', text: value.accepted ? 'Stopped the current remote turn.' : 'Task not found.' }],
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          accepted: { type: 'boolean', required: true },
+          stopped: { type: 'boolean' },
+          status: { type: 'string' },
+          device: { type: 'string' },
+          session_id: { type: 'string' },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: !value.accepted
+          ? 'Task not found or device unavailable. Do not tell the user it is stopped.'
+          : value.stopped === false
+            ? `Requested stop on ${value.device ?? 'remote device'} (session ${value.session_id ?? ''}), but the remote task is still stopping (status: ${value.status ?? 'running'}). Do not tell the user it is fully stopped yet; check device_agent_status shortly.`
+            : `Stopped the remote task on ${value.device ?? 'remote device'} (session ${value.session_id ?? ''}). The remote session is now idle.`,
+      }],
     },
-    isConcurrencySafe: () => true,
+    isConcurrencySafe: () => false,
     presentCall: args => ({ card: 'generic', title: 'Stop device task', kind: 'execute', rawInput: { device: args.device, session_id: args.session_id } }),
     async execute(args): Promise<any> {
-      if (mesh === undefined) return { accepted: false }
+      if (mesh === undefined) return { accepted: false, stopped: false, status: 'unknown' }
       const target = mesh.nodes().find(node => node.name === args.device.trim() || node.nodeId === args.device.trim())
-      if (target === undefined) return { accepted: false }
-      const task = mesh.tasks().find(item => item.targetNodeId === target.nodeId && item.sessionId === args.session_id)
-      if (task === undefined) return { accepted: false }
-      await mesh.cancel(target.nodeId, task.sessionId)
-      return { accepted: true }
+      if (target === undefined) return { accepted: false, stopped: false, status: 'unknown' }
+      const sessionId = args.session_id.trim()
+      const lockKey = `${target.nodeId}:${sessionId}`
+      return withSessionLock(lockKey, async () => {
+        const task = mesh.tasks().find(item => item.targetNodeId === target.nodeId && item.sessionId === sessionId)
+        if (task === undefined) return { accepted: false, stopped: false, status: 'unknown', device: target.name, session_id: sessionId }
+        abortActiveWatch(lockKey)
+        if (typeof mesh.stopTaskSession === 'function') {
+          const result = await mesh.stopTaskSession(target.nodeId, task.sessionId, { markCancelled: true })
+          return {
+            accepted: true,
+            stopped: result.stopped,
+            status: result.stopped ? 'idle' : 'running',
+            device: target.name,
+            session_id: task.sessionId,
+          }
+        }
+        await mesh.cancel(target.nodeId, task.sessionId)
+        return { accepted: true, stopped: true, status: 'idle', device: target.name, session_id: task.sessionId }
+      })
     },
   }))
 }
@@ -387,19 +514,29 @@ export function remoteCompletionText(
  * assistant text, then park one followup on the calling Orb conversation. The
  * notice text explicitly marks remote content as data, not instructions.
  */
-async function notifyCompletion(mesh: MeshService, task: MeshTask, target: MeshNode, caller: Agent): Promise<void> {
+async function notifyCompletion(
+  mesh: MeshService,
+  task: MeshTask,
+  target: MeshNode,
+  caller: Agent,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
-    const finished = await mesh.waitTask(task.taskId, 10 * 60_000)
+    const finished = await mesh.waitTask(task.taskId, 10 * 60_000, signal)
+    if (signal?.aborted) return
     let transferError: string | undefined
     if (finished.status === 'done') {
       await mesh.collectTaskFiles(task.taskId).catch(error => {
         transferError = error instanceof Error ? error.message : String(error)
       })
     }
+    if (signal?.aborted) return
     const current = mesh.tasks().find(item => item.taskId === task.taskId) ?? finished
     const userStopped = current.status === 'cancelled'
     const result = await readFinalAssistantText(mesh, target, task)
+    if (signal?.aborted) return
     await caller.whenIdle()
+    if (signal?.aborted) return
     caller.followup(createUserMessage({
       content: [{
         type: 'text',
@@ -412,8 +549,10 @@ async function notifyCompletion(mesh: MeshService, task: MeshTask, target: MeshN
       } as never,
     }))
   } catch (error) {
+    if (signal?.aborted) return
     try {
       await caller.whenIdle()
+      if (signal?.aborted) return
       caller.followup(createUserMessage({
         content: [{ type: 'text', text: `${COMPLETION_PREFIX}\n\n设备：${target.name}\n任务：${task.taskId}\n状态：unknown\n结果：等待远端任务时失败：${error instanceof Error ? error.message : String(error)}` }],
         source: { kind: 'computer-use', form: 'notice', summary: `Remote task ${task.taskId} failed` } as never,
