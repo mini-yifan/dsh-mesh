@@ -135,11 +135,14 @@ function platformPrefix(platform: string): string {
 
 /** Single-process store. Only token digests and public identities reach disk. */
 export class Store {
+  private static readonly TOUCH_FLUSH_MS = 5_000
   private state: State
   onInvalidate: (id: string) => void = () => {}
   /** Every record written from now on carries this owner scope. */
   private defaultOwner: string
   private readonly maxTokens: number
+  private pendingSave: ReturnType<typeof setTimeout> | undefined
+  private dirty = false
   constructor(private readonly file: string, readonly account: string, password: string, options?: { maxTokens?: number }) {
     this.maxTokens = options?.maxTokens ?? MAX_TOTAL_TOKENS
     const previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as unknown : undefined
@@ -253,10 +256,32 @@ export class Store {
     try {
       writeFileSync(tmp, JSON.stringify(this.state), { mode: 0o600 })
       renameSync(tmp, this.file)
+      if (this.pendingSave !== undefined) {
+        clearTimeout(this.pendingSave)
+        this.pendingSave = undefined
+      }
+      this.dirty = false
     } catch (error) {
       try { unlinkSync(tmp) } catch { /* ignore cleanup failure (e.g. ENOENT or EISDIR) */ }
       throw error
     }
+  }
+  private scheduleSave(delayMs = Store.TOUCH_FLUSH_MS): void {
+    this.dirty = true
+    if (this.pendingSave !== undefined) return
+    this.pendingSave = setTimeout(() => {
+      this.pendingSave = undefined
+      if (!this.dirty) return
+      try { this.save() } catch { /* retry on next save/flush */ }
+    }, delayMs)
+    this.pendingSave.unref()
+  }
+  flush(): void {
+    if (this.pendingSave !== undefined) {
+      clearTimeout(this.pendingSave)
+      this.pendingSave = undefined
+    }
+    if (this.dirty) this.save()
   }
   get(id: string, scope?: string): SavedDevice {
     const d = Object.hasOwn(this.state.devices, id) ? this.state.devices[id] : undefined
@@ -579,6 +604,6 @@ export class Store {
     d.lastSeenAt = Date.now()
     if (clientVersion) d.descriptor.clientVersion = clientVersion.slice(0, 64)
     if (d.descriptor.role === 'host' && harnessVersion) d.descriptor.harnessVersion = harnessVersion.slice(0, 64)
-    this.save()
+    this.scheduleSave()
   }
 }

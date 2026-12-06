@@ -1053,6 +1053,25 @@ describe('gateway handshake state machine', () => {
     expect(app.store.get(d.deviceId).lastSeenAt).toBe(0)
   }, 15000)
 
+  it('coalesces store.touch writes and flushes latest lastSeenAt on close', async () => {
+    const d = await device('host')
+    const stateFile = join(dir, 'state.json')
+    app.store.touch(d.deviceId, '1.0.1', 'link-1')
+    app.store.touch(d.deviceId, '1.0.2', 'link-2')
+    const touchedAt = app.store.get(d.deviceId).lastSeenAt
+    expect(touchedAt).toBeGreaterThan(0)
+    // Immediate disk file still holds the pre-touch state until debounce or close flushes.
+    const beforeFlush = JSON.parse(readFileSync(stateFile, 'utf8')) as { devices: Record<string, { lastSeenAt: number }> }
+    expect(beforeFlush.devices[d.deviceId]?.lastSeenAt).toBe(0)
+
+    await app.close()
+    const afterClose = JSON.parse(readFileSync(stateFile, 'utf8')) as { devices: Record<string, { lastSeenAt: number; descriptor: { clientVersion: string; harnessVersion?: string } }> }
+    expect(afterClose.devices[d.deviceId]?.lastSeenAt).toBe(touchedAt)
+    expect(afterClose.devices[d.deviceId]?.descriptor.clientVersion).toBe('1.0.2')
+    expect(afterClose.devices[d.deviceId]?.descriptor.harnessVersion).toBe('link-2')
+    await start()
+  })
+
   it('keeps a fresh connection authenticated after a timed-out sibling', async () => {
     await app.close()
     await start(password, [], { helloTimeoutMs: 1000 })
