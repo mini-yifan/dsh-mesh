@@ -222,6 +222,28 @@ describe('remote-direct-tools (TD-2/TD-7)', () => {
     }))
   })
 
+  it('attributes a rejected A←B overwrite copy audit to the remote source, not localhost', async () => {
+    const { tools, mesh } = harness('rejected')
+    mesh.localFsCall.mockImplementation(async (method: string) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 12, mtimeMs: 1000, isImage: false }
+      return {}
+    })
+    const result = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/a.png',
+        to_device: 'local', to_path: '/Users/x/Desktop/a.png',
+        overwrite: true, purpose: '覆盖桌面文件',
+      }, exec,
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'USER_REJECTED' })
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      peerNodeId: 'node-phone',
+      peerDeviceName: '随身手机',
+      approval: 'user_rejected',
+      outcome: 'rejected',
+    }))
+  })
+
   it('applies the 50 MiB relay limit to an A←B pull over relay (P1-2)', async () => {
     const { tools, mesh } = harness('allowed-once', 'Relay')
     // The source stat reports a 60 MiB file; the pull writes locally, so only

@@ -128,7 +128,7 @@ export class RemoteFsBridge {
       if (audit !== 'never' && audit !== 'failure-only') {
         this.record(purpose, action, this.summaryOf(method, params), 'ok', undefined, startedAt, result)
       } else if (staged !== undefined && staged.purpose !== '') {
-        this.record(staged.purpose, action, this.summaryOf(method, params), 'ok', undefined, staged.startedAt, result)
+        this.record(staged.purpose, action, `mesh.fs.writeCommit(${staged.path.slice(0, 240)})`, 'ok', undefined, staged.startedAt, result)
       } else if (completedPull) {
         // Chunks stay silent, but the target still has to record that a whole
         // file left the device. The last chunk (`eof`) is the only terminal
@@ -144,7 +144,7 @@ export class RemoteFsBridge {
       if (audit !== 'never') {
         this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt)
       } else if (staged !== undefined && staged.purpose !== '') {
-        this.record(staged.purpose, action, this.summaryOf(method, params), outcome, code, staged.startedAt)
+        this.record(staged.purpose, action, `mesh.fs.writeCommit(${staged.path.slice(0, 240)})`, outcome, code, staged.startedAt)
       }
       throw error
     }
@@ -463,7 +463,7 @@ export class RemoteFsBridge {
       received: 0, overwrite: params.overwrite, existed, handle,
       createdAt: Date.now(),
       purpose: (params.audit as { purpose?: string } | undefined)?.purpose ?? '',
-      startedAt: Date.now(),
+      startedAt: performance.now(),
     }
     this.uploads.set(upload.id, upload)
     return { uploadId: upload.id, resolvedPath: path, existed }
@@ -605,6 +605,7 @@ function scanLines(
   path: string, startLine: number, lineCount: number,
 ): { text: string; returned: number; totalLines: number } {
   const BLOCK = 64 * 1024
+  const MAX_LINE_BYTES = 2 * 1024 * 1024
   const handle = openSync(path, 'r')
   const buffer = Buffer.alloc(BLOCK)
   const wanted: string[] = []
@@ -621,10 +622,16 @@ function scanLines(
       // the next block so decoded text is never cut mid-character.
       const lastNewline = chunk.lastIndexOf(0x0a)
       if (lastNewline === -1) {
+        if (chunk.length > MAX_LINE_BYTES) {
+          throw new RpcError('IO_ERROR', 'Line exceeds maximum readable length.')
+        }
         carry = Buffer.from(chunk)
         continue
       }
       carry = Buffer.from(chunk.subarray(lastNewline + 1))
+      if (carry.length > MAX_LINE_BYTES) {
+        throw new RpcError('IO_ERROR', 'Line exceeds maximum readable length.')
+      }
       const lines = chunk.subarray(0, lastNewline).toString('utf8').split('\n')
       for (const line of lines) {
         if (currentLine >= startLine && wanted.length < lineCount) wanted.push(line)

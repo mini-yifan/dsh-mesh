@@ -328,16 +328,17 @@ describe('RemoteFsBridge (TD-4)', () => {
 
   it('does not write audit rows for chunk plumbing (P0-1)', async () => {
     const root = fresh()
-    const rows: Array<{ action: string }> = []
+    const rows: Array<{ action: string; targetSummary: string; durationMs: number }> = []
     const fs = new RemoteFsBridge({
       stateDir: join(root, 'state'),
       platform: process.platform,
-      audit: entry => rows.push({ action: entry.action }),
+      audit: entry => rows.push({ action: entry.action, targetSummary: entry.targetSummary, durationMs: entry.durationMs }),
     })
     try {
       const payload = Buffer.alloc(300 * 1024, 0x61)
+      const bigPath = join(root, 'big.bin')
       const opened = await fs.call('mesh.fs.writeOpen', {
-        path: join(root, 'big.bin'), totalBytes: payload.length, overwrite: false, audit,
+        path: bigPath, totalBytes: payload.length, overwrite: false, audit,
       }) as { uploadId: string }
       for (let offset = 0; offset < payload.length; offset += 128 * 1024) {
         await fs.call('mesh.fs.writeChunk', {
@@ -346,14 +347,33 @@ describe('RemoteFsBridge (TD-4)', () => {
         })
       }
       await fs.call('mesh.fs.writeCommit', { uploadId: opened.uploadId })
-      // Three chunks + a staging open produced exactly one row: the commit.
+      // Three chunks + a staging open produced exactly one row: the commit,
+      // carrying the real target path and a non-negative durationMs.
       expect(rows.map(row => row.action)).toEqual(['writeCommit'])
-      const text = await fs.call('mesh.fs.readText', { path: join(root, 'big.bin'), audit }).catch(() => undefined)
+      expect(rows[0].targetSummary).toContain('big.bin')
+      expect(rows[0].durationMs).toBeGreaterThanOrEqual(0)
+      expect(rows[0].durationMs).toBeLessThan(60_000)
+      const text = await fs.call('mesh.fs.readText', { path: bigPath, audit }).catch(() => undefined)
       expect(text).toBeDefined()
       const afterRead = rows.map(row => row.action)
       expect(afterRead).toContain('readText')
       expect(afterRead).not.toContain('stat')
       expect(afterRead).not.toContain('writeChunk')
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('blocks /proc/<pid>/environ and bounds oversized single lines in readText', async () => {
+    const root = fresh()
+    const fs = bridge(root)
+    try {
+      await expect(fs.call('mesh.fs.readText', { path: '/proc/1234/environ', audit }))
+        .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+      const hugeLine = join(root, 'huge-line.bin')
+      writeFileSync(hugeLine, Buffer.alloc(2 * 1024 * 1024 + 64, 0x41))
+      await expect(fs.call('mesh.fs.readText', { path: hugeLine, audit }))
+        .rejects.toMatchObject({ code: 'IO_ERROR' })
     } finally {
       fs.closeAll()
     }

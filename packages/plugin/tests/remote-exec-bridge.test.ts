@@ -33,10 +33,19 @@ describe('RemoteExecBridge (TD-3 §4)', () => {
     expect(result.durationMs).toBeLessThan(5_000)
   })
 
-  it('rejects a read-only command that would leak credentials', async () => {
+  it('rejects a read-only command that would leak credentials without blocking normal auth code paths', async () => {
     const exec = new RemoteExecBridge()
     await expect(exec.run({ command: 'cat ~/.ssh/id_rsa', audit }))
       .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+    await expect(exec.run({ command: 'cat ~/.dsh/auth.json | head', audit }))
+      .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+    await expect(exec.run({ command: 'cat ~/.dsh/auth-tokens/token.json', audit }))
+      .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+    await expect(exec.run({ command: 'cat /proc/1234/environ', audit }))
+      .rejects.toMatchObject({ code: 'SENSITIVE_PATH_DENIED' })
+    // Normal source paths containing "auth" must not be falsely flagged.
+    const ok = await exec.run({ command: 'echo src/auth.ts project/auth/ authors.md', audit })
+    expect(ok.exitCode).toBe(0)
   })
 
   it('tokenizes PowerShell arguments without letting the shell re-split quotes', async () => {

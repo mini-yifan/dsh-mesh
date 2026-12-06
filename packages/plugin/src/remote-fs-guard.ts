@@ -129,6 +129,9 @@ export class RemoteFsGuard {
 
   private assertNotSensitive(candidate: string): void {
     const lower = normalize(resolve(candidate)).toLowerCase()
+    if (/^\/proc\/(?:self|[0-9]+)\/environ$/i.test(lower.replace(/\\/g, '/'))) {
+      throw new RpcError('SENSITIVE_PATH_DENIED', 'The requested path is a protected credential location.')
+    }
     if (matchesAuthPrefix(candidate)) {
       throw new RpcError('SENSITIVE_PATH_DENIED', 'The requested path is a protected credential location.')
     }
@@ -192,9 +195,9 @@ export function androidStorageStatus(platformName: string): AndroidStorageStatus
 const SENSITIVE_COMMAND_PATTERNS: RegExp[] = [
   /(?:\.ssh|\.gnupg|\.aws|\.kube)(?:[\/\\]|$|\s|['";|&])/i,
   /\.npmrc|\.netrc/i,
-  /(?:^|[\/\\])auth[^\/\\\s'";|&]*(?:$|\s|['";|&])/i,
+  /(?:^|[\/\\])\.dsh[\/\\]auth[^\/\\\s'";|&]*(?:$|\s|['";|&])/i,
   // `~/.dsh/auth-tokens/...`: the credential family is a *directory* too.
-  /(?:^|[\/\\])auth[^\/\\\s'";|&]*[\/\\]/i,
+  /(?:^|[\/\\])\.dsh[\/\\]auth[^\/\\\s'";|&]*[\/\\]/i,
   /(?:Library[\/\\]Keychains|Microsoft[\/\\]Credentials)/i,
   /etc[\/\\]shadow/i,
   /\.docker[\/\\]config\.json/i,

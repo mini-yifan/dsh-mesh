@@ -99117,6 +99117,9 @@ var RemoteFsGuard = class {
   }
   assertNotSensitive(candidate) {
     const lower = normalize(resolve7(candidate)).toLowerCase();
+    if (/^\/proc\/(?:self|[0-9]+)\/environ$/i.test(lower.replace(/\\/g, "/"))) {
+      throw new RpcError("SENSITIVE_PATH_DENIED", "The requested path is a protected credential location.");
+    }
     if (matchesAuthPrefix(candidate)) {
       throw new RpcError("SENSITIVE_PATH_DENIED", "The requested path is a protected credential location.");
     }
@@ -99210,9 +99213,9 @@ function androidStorageStatus(platformName) {
 var SENSITIVE_COMMAND_PATTERNS = [
   /(?:\.ssh|\.gnupg|\.aws|\.kube)(?:[\/\\]|$|\s|['";|&])/i,
   /\.npmrc|\.netrc/i,
-  /(?:^|[\/\\])auth[^\/\\\s'";|&]*(?:$|\s|['";|&])/i,
+  /(?:^|[\/\\])\.dsh[\/\\]auth[^\/\\\s'";|&]*(?:$|\s|['";|&])/i,
   // `~/.dsh/auth-tokens/...`: the credential family is a *directory* too.
-  /(?:^|[\/\\])auth[^\/\\\s'";|&]*[\/\\]/i,
+  /(?:^|[\/\\])\.dsh[\/\\]auth[^\/\\\s'";|&]*[\/\\]/i,
   /(?:Library[\/\\]Keychains|Microsoft[\/\\]Credentials)/i,
   /etc[\/\\]shadow/i,
   /\.docker[\/\\]config\.json/i,
@@ -99306,7 +99309,7 @@ var RemoteFsBridge = class {
       if (audit !== "never" && audit !== "failure-only") {
         this.record(purpose, action, this.summaryOf(method, params), "ok", void 0, startedAt, result);
       } else if (staged !== void 0 && staged.purpose !== "") {
-        this.record(staged.purpose, action, this.summaryOf(method, params), "ok", void 0, staged.startedAt, result);
+        this.record(staged.purpose, action, `mesh.fs.writeCommit(${staged.path.slice(0, 240)})`, "ok", void 0, staged.startedAt, result);
       } else if (completedPull) {
         this.record(
           purpose,
@@ -99326,7 +99329,7 @@ var RemoteFsBridge = class {
       if (audit !== "never") {
         this.record(purpose, action, this.summaryOf(method, params), outcome, code, startedAt);
       } else if (staged !== void 0 && staged.purpose !== "") {
-        this.record(staged.purpose, action, this.summaryOf(method, params), outcome, code, staged.startedAt);
+        this.record(staged.purpose, action, `mesh.fs.writeCommit(${staged.path.slice(0, 240)})`, outcome, code, staged.startedAt);
       }
       throw error62;
     }
@@ -99647,7 +99650,7 @@ var RemoteFsBridge = class {
       handle,
       createdAt: Date.now(),
       purpose: params.audit?.purpose ?? "",
-      startedAt: Date.now()
+      startedAt: performance.now()
     };
     this.uploads.set(upload.id, upload);
     return { uploadId: upload.id, resolvedPath: path, existed };
@@ -99768,6 +99771,7 @@ function auditMode(method) {
 }
 function scanLines(path, startLine, lineCount) {
   const BLOCK = 64 * 1024;
+  const MAX_LINE_BYTES = 2 * 1024 * 1024;
   const handle = openSync(path, "r");
   const buffer3 = Buffer.alloc(BLOCK);
   const wanted = [];
@@ -99782,10 +99786,16 @@ function scanLines(path, startLine, lineCount) {
       if (carry.length > 0) chunk = Buffer.concat([carry, chunk]);
       const lastNewline = chunk.lastIndexOf(10);
       if (lastNewline === -1) {
+        if (chunk.length > MAX_LINE_BYTES) {
+          throw new RpcError("IO_ERROR", "Line exceeds maximum readable length.");
+        }
         carry = Buffer.from(chunk);
         continue;
       }
       carry = Buffer.from(chunk.subarray(lastNewline + 1));
+      if (carry.length > MAX_LINE_BYTES) {
+        throw new RpcError("IO_ERROR", "Line exceeds maximum readable length.");
+      }
       const lines = chunk.subarray(0, lastNewline).toString("utf8").split("\n");
       for (const line of lines) {
         if (currentLine >= startLine && wanted.length < lineCount) wanted.push(line);

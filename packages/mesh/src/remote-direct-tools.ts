@@ -688,6 +688,7 @@ export function apply(ctx: Context): void {
           return mode === 'LAN' || mode === 'P2P'
         })
       const limit = direct ? DIRECT_FILE_MAX_BYTES : RELAY_FILE_MAX_BYTES
+      const auditNode = from.self !== true ? from : to
       let approvalValue: MeshAuditInput['approval'] = 'auto_readonly'
       if (stat.exists) {
         const verdict = await askApproval(REMOTE_FS_COPY, approvalCard({
@@ -698,14 +699,13 @@ export function apply(ctx: Context): void {
           extra: `目标原文件 ${stat.size} 字节，修改于 ${new Date(stat.mtimeMs).toISOString()}`,
         }), exec)
         if (!verdict.allowed) {
-          auditOut({ node: to, purpose, kind: 'fs_transfer', action: 'copy', targetSummary: toPath, approval: verdict.outcome === 'rejected' ? 'user_rejected' : 'not_applicable', outcome: verdict.outcome === 'rejected' ? 'rejected' : 'error', errorCode: verdict.outcome === 'rejected' ? 'USER_REJECTED' : 'APPROVAL_UNAVAILABLE' })
+          auditOut({ node: auditNode, purpose, kind: 'fs_transfer', action: 'copy', targetSummary: `${from.name}:${fromPath} → ${to.name}:${toPath}`, approval: verdict.outcome === 'rejected' ? 'user_rejected' : 'not_applicable', outcome: verdict.outcome === 'rejected' ? 'rejected' : 'error', errorCode: verdict.outcome === 'rejected' ? 'USER_REJECTED' : 'APPROVAL_UNAVAILABLE' })
           return { ok: false, reason: verdict.outcome === 'rejected' ? 'USER_REJECTED' : 'APPROVAL_UNAVAILABLE' }
         }
         approvalValue = 'user_allowed'
       }
       // Attribute the outbound row to the remote leg the initiator actually
       // touched. For an A←B pull that is the source, not localhost.
-      const auditNode = from.self !== true ? from : to
       const result = await withAudit(auditNode, purpose, 'fs_transfer', 'copy', `${from.name}:${fromPath} → ${to.name}:${toPath}`, approvalValue, async () => {
         const bytes = await pump(from, fromPath, to, toPath, purpose, overwrite, limit, exec.signal)
         return { bytes }
