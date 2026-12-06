@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createRemoteServer, type Config } from '../src/server.js'
-import { MAX_PENDING_PER_ADDRESS } from '../src/gateway.js'
+import { MAX_AUTHENTICATED_CONNECTIONS, MAX_PENDING_PER_ADDRESS } from '../src/gateway.js'
 import type { Mailer } from '../src/mailer.js'
 import { DEFAULT_LIMITS } from '../src/account-store.js'
 
@@ -26,7 +26,7 @@ let dir: string
 let base: string
 let mailer: RecordingMailer
 
-async function start(helloTimeoutMs = 5000) {
+async function start(helloTimeoutMs = 5000, maxAuthenticatedConnections?: number) {
   mailer = new RecordingMailer()
   app = createRemoteServer({
     account: 'hosted@local',
@@ -34,6 +34,7 @@ async function start(helloTimeoutMs = 5000) {
     dataFile: join(dir, 'state.json'),
     publicUrl: 'http://localhost:8080',
     helloTimeoutMs,
+    ...(maxAuthenticatedConnections === undefined ? {} : { maxAuthenticatedConnections }),
     accounts: {
       env: {
         dataFile: join(dir, 'accounts.sqlite3'),
@@ -195,5 +196,41 @@ describe('unauthenticated socket budget', () => {
 
     real.ws.close()
     for (const ws of idle) ws.terminate()
+  })
+})
+
+describe('authenticated connection cap', () => {
+  it('defaults to 4096 and enforces configurable limits with release on close', async () => {
+    expect(MAX_AUTHENTICATED_CONNECTIONS).toBe(4096)
+    await start(5000, 2)
+    const alice = await signIn('alice@example.com')
+    const tok1 = await register(alice, 31, 'host')
+    const tok2 = await register(alice, 32, 'client')
+    const tok3 = await register(alice, 33, 'client')
+
+    const c1 = await hello(id(31), 'host', tok1.accessToken)
+    const c2 = await hello(id(32), 'client', tok2.accessToken)
+    expect(c1.frames.some(f => f.type === 'hello.ack')).toBe(true)
+    expect(c2.frames.some(f => f.type === 'hello.ack')).toBe(true)
+
+    const blocked = new WebSocket(`${base.replace('http', 'ws')}/ws/v1/connect`)
+    blocked.on('error', () => undefined)
+    const rejected = await new Promise<number | string>(resolve => {
+      blocked.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 'no-status'))
+      blocked.once('open', () => resolve('open'))
+      setTimeout(() => resolve('timeout'), 2000)
+    })
+    expect(rejected).toBe(403)
+    blocked.terminate()
+
+    c2.ws.close()
+    await once(c2.ws, 'close')
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    const c3 = await hello(id(33), 'client', tok3.accessToken)
+    expect(c3.frames.some(f => f.type === 'hello.ack')).toBe(true)
+
+    c1.ws.close()
+    c3.ws.close()
   })
 })

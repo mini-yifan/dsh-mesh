@@ -18,6 +18,7 @@ import { ServerCredentialStore } from '../../../packages/plugin/src/server-crede
 import {
   createRemoteServer,
   normalizeGatewayOptions,
+  normalizeMaxAuthenticatedConnections,
   normalizeMaxFramesPerSec,
   normalizeIp,
   normalizeTrustedProxyIps,
@@ -25,6 +26,7 @@ import {
   parseHelloTimeout,
   parseHeartbeatInterval,
   parseHeartbeatDisconnect,
+  parseMaxAuthenticatedConnections,
   parseMaxFramesPerSec,
   type Config,
 } from '../src/server.js'
@@ -974,6 +976,13 @@ describe('structured logger and sensitive data redaction', () => {
     expect(parseMaxFramesPerSec('32')).toBe(512)
     expect(parseMaxFramesPerSec('100000')).toBe(512)
     expect(normalizeMaxFramesPerSec(Number.NaN)).toBe(512)
+
+    // Max authenticated connections
+    expect(parseMaxAuthenticatedConnections(undefined)).toBe(4096)
+    expect(parseMaxAuthenticatedConnections('8192')).toBe(8192)
+    expect(parseMaxAuthenticatedConnections('0')).toBe(4096)
+    expect(parseMaxAuthenticatedConnections('100000')).toBe(4096)
+    expect(normalizeMaxAuthenticatedConnections(Number.NaN)).toBe(4096)
   })
 
   it('logs structured error details without query secrets when an HTTP request fails with 500', async () => {

@@ -22,6 +22,7 @@ export const HELLO_TIMEOUT_MS_RANGE = { min: 1000, max: 60_000, fallback: 5000 }
 export const HEARTBEAT_INTERVAL_MS_RANGE = { min: 5000, max: 120_000, fallback: 10_000 } as const
 export const FORCE_TERMINATE_GRACE_MS_RANGE = { min: 100, max: 10_000, fallback: 1000 } as const
 export const MAX_FRAMES_PER_SEC_RANGE = { min: 64, max: 65_536, fallback: 512 } as const
+export const MAX_AUTHENTICATED_CONNECTIONS_RANGE = { min: 1, max: 65_536, fallback: 4096 } as const
 /** A heartbeat disconnect threshold below two intervals drops healthy peers. */
 export const HEARTBEAT_DISCONNECT_MS_MIN_FACTOR = 2
 export const HEARTBEAT_DISCONNECT_MS_MAX = 600_000
@@ -104,6 +105,10 @@ export function normalizeForceTerminateGraceMs(value: unknown): number {
 
 export function normalizeMaxFramesPerSec(value: unknown): number {
   return normalizeMs(value, MAX_FRAMES_PER_SEC_RANGE, 'DSH_SERVER_MAX_FRAMES_PER_SEC')
+}
+
+export function normalizeMaxAuthenticatedConnections(value: unknown): number {
+  return normalizeMs(value, MAX_AUTHENTICATED_CONNECTIONS_RANGE, 'DSH_SERVER_MAX_CONNECTIONS')
 }
 
 /**

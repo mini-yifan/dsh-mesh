@@ -17,10 +17,17 @@ import {
 } from '@dsh-remote/protocol'
 import { ApiError, Store } from './store.js'
 import { Logger, type LogLevel } from './logger.js'
-import { normalizeGatewayOptions, normalizeMaxFramesPerSec, type GatewayTimingOptions } from './config.js'
+import {
+  MAX_AUTHENTICATED_CONNECTIONS_RANGE,
+  normalizeGatewayOptions,
+  normalizeMaxAuthenticatedConnections,
+  normalizeMaxFramesPerSec,
+  type GatewayTimingOptions,
+} from './config.js'
 
 export interface GatewayOptions extends GatewayTimingOptions {
   maxFramesPerSec?: number
+  maxAuthenticatedConnections?: number
   logLevel?: LogLevel
   logger?: Logger
   /** Advertise `transport.turn` (and accept TURN credential requests). */
@@ -84,7 +91,7 @@ export const MAX_ICE_CANDIDATES_PER_CONNECTION = 256
  * their own, much smaller budget (`PENDING_*`) so an attacker who never sends
  * `hello` cannot occupy the slots real devices need.
  */
-export const MAX_AUTHENTICATED_CONNECTIONS = 256
+export const MAX_AUTHENTICATED_CONNECTIONS = MAX_AUTHENTICATED_CONNECTIONS_RANGE.fallback
 /**
  * One address may hold this many half-open handshakes at once. Sized for a
  * shared NAT (an office or a household with several devices) while still
@@ -93,7 +100,7 @@ export const MAX_AUTHENTICATED_CONNECTIONS = 256
  */
 export const MAX_PENDING_PER_ADDRESS = 16
 /** Global ceiling for half-open handshakes, independent of the auth cap. */
-export const MAX_PENDING_CONNECTIONS = 256
+export const MAX_PENDING_CONNECTIONS = 1024
 /** Half-open sockets older than their hello deadline are swept even if the timer was lost. */
 const PENDING_SWEEP_MS = 5_000
 /** Mirrors docs/protocol.md: Clients use max(server, local) and default to 12 s. */
@@ -193,6 +200,8 @@ export class Gateway {
   readonly heartbeatDisconnectMs: number
   readonly forceTerminateGraceMs: number
   readonly maxFramesPerSec: number
+  readonly maxAuthenticatedConnections: number
+  private readonly maxLinks: number
   readonly logger: Logger
 
   constructor(server: Server, private store: Store, origin: string, options: GatewayOptions = {}) {
@@ -205,6 +214,8 @@ export class Gateway {
     this.heartbeatDisconnectMs = timing.heartbeatDisconnectMs
     this.forceTerminateGraceMs = timing.forceTerminateGraceMs
     this.maxFramesPerSec = normalizeMaxFramesPerSec(options.maxFramesPerSec)
+    this.maxAuthenticatedConnections = normalizeMaxAuthenticatedConnections(options.maxAuthenticatedConnections)
+    this.maxLinks = Math.max(MAX_LINKS, this.maxAuthenticatedConnections * 2)
     this.logger = options.logger ?? new Logger('gateway', options.logLevel ?? 'info')
     this.turnEnabled = options.turnEnabled === true
     this.clientAddress = options.clientAddress
@@ -230,7 +241,7 @@ export class Gateway {
       }
       // The authenticated cap is only consumed by sockets that actually
       // authenticated; idle half-open sockets have their own budget above.
-      const authenticatedRejected = this.authenticatedSockets >= MAX_AUTHENTICATED_CONNECTIONS
+      const authenticatedRejected = this.authenticatedSockets >= this.maxAuthenticatedConnections
       if (pathRejected || originRejected || authenticatedRejected) {
         this.logger.warn('ws_upgrade_rejected', {
           // Parsed pathname only: the raw URL may carry credentials in its query.
@@ -241,6 +252,7 @@ export class Gateway {
               ? 'origin_mismatch'
               : 'connection_limit_reached',
           clientCount: this.authenticatedSockets,
+          limit: this.maxAuthenticatedConnections,
           pendingCount: this.pendingOrder.size,
           hasOrigin: Boolean(req.headers.origin),
           remoteAddress: address === 'unknown' ? undefined : address,
@@ -766,7 +778,7 @@ export class Gateway {
       // Only this Client connection's previous Link is replaced. Different
       // remote Hosts connected through the same Client identity keep theirs.
       for (const old of this.links.values()) if (old.client === peer.key || (old.host === host.key && !modernHost(host.version))) this.drop(old, 'CONNECTION_REPLACED')
-      if (this.links.size >= MAX_LINKS) throw new ApiError('RATE_LIMITED')
+      if (this.links.size >= this.maxLinks) throw new ApiError('RATE_LIMITED')
       const link: Link = {
         id: randomUUID(),
         host: host.key,

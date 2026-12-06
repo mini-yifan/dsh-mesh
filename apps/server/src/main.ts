@@ -5,6 +5,7 @@ import {
   parseHeartbeatInterval,
   parseHeartbeatDisconnect,
   parseForceTerminateGrace,
+  parseMaxAuthenticatedConnections,
   parseMaxFramesPerSec,
 } from './server.js'
 import { parseLogLevel } from './logger.js'
@@ -19,6 +20,7 @@ const heartbeatDisconnectMs = parseHeartbeatDisconnect(process.env.DSH_SERVER_HE
 const helloTimeoutMs = parseHelloTimeout(process.env.DSH_SERVER_HELLO_TIMEOUT_MS)
 const forceTerminateGraceMs = parseForceTerminateGrace(process.env.DSH_SERVER_FORCE_TERMINATE_GRACE_MS)
 const maxFramesPerSec = parseMaxFramesPerSec(process.env.DSH_SERVER_MAX_FRAMES_PER_SEC)
+const maxAuthenticatedConnections = parseMaxAuthenticatedConnections(process.env.DSH_SERVER_MAX_CONNECTIONS)
 const logLevel = parseLogLevel(process.env.DSH_SERVER_LOG_LEVEL)
 
 const mode = parseMode(process.env.DSH_MESH_MODE)
@@ -47,6 +49,7 @@ const app = createRemoteServer({
   heartbeatDisconnectMs,
   forceTerminateGraceMs,
   maxFramesPerSec,
+  maxAuthenticatedConnections,
   logLevel,
   ice: parseIceConfig(process.env),
   ...(accountEnv === undefined
