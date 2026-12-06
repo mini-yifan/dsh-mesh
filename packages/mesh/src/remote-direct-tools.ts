@@ -517,7 +517,7 @@ export function apply(ctx: Context): void {
   // ---------------------------------------------------------------- write
   ctx.tools.register(defineTool({
     name: REMOTE_FS_WRITE,
-    description: 'Write/overwrite a text file on another device. Requires a confirmation card (always for overwrite; for new files a lightweight confirmation).',
+    description: 'Write or overwrite a simple text file on another device (requires confirmation). Use device_agent instead when creating code projects, games, multi-file apps, or rich documents on that device.',
     parameters: {
       device: deviceSchema,
       path: { type: 'string', required: true, description: 'Destination absolute path.' },
@@ -648,7 +648,7 @@ export function apply(ctx: Context): void {
   // ---------------------------------------------------------------- copy
   ctx.tools.register(defineTool({
     name: REMOTE_FS_COPY,
-    description: 'Transfer a file between devices (A←B, A→B, or B→C streamed through the initiator). If the destination already exists, a confirmation card is shown before overwriting.',
+    description: 'Transfer an existing file between devices (A←B, A→B, or B→C streamed through the initiator; confirms before overwriting). If the target device also needs to open or process a local file, prefer device_agent with attachments.',
     parameters: {
       from_device: { type: 'string', required: true, description: 'Source device name/nodeId or "local".' },
       from_path: { type: 'string', required: true, description: 'Source absolute path.' },
@@ -719,7 +719,7 @@ export function apply(ctx: Context): void {
   // ---------------------------------------------------------------- exec
   ctx.tools.register(defineTool({
     name: REMOTE_EXEC,
-    description: 'Run one short, non-interactive command on another device (info queries, packaging, git status). Strict read-only whitelist commands run silently; everything else requires a confirmation card.',
+    description: 'Run one short, non-interactive command on another device (info queries, packaging, git status). Read-only whitelist runs silently; other commands confirm. For multi-step builds, scripts, or launching/controlling GUI apps, use device_agent.',
     parameters: {
       device: deviceSchema,
       command: { type: 'string', required: true, description: 'Single-step command. No TTY, no long-running tasks.' },
