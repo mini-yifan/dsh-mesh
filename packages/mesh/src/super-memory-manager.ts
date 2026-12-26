@@ -45,7 +45,7 @@ const IGNORED_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'node_mo
 const MAX_AUTO_FOLDER_FILES = 50
 const MAX_AUTO_FOLDER_BYTES = 200 * 1024 * 1024
 const CHAT_BUFFER_TURNS = 3
-const CHAT_BUFFER_IDLE_MS = 45_000
+const CHAT_BUFFER_IDLE_MS = 15_000
 
 export interface MailboxTransport {
   put(input: {
@@ -70,6 +70,9 @@ export interface TurnCompleteInput {
   userText: string
   assistantText: string
   touchedFiles: string[]
+  toolActions?: string[]
+  subAgentText?: string
+  alreadyBackedUpPaths?: string[]
   hasSubAgent?: boolean
   llm?: DistillLlm
   route?: { provider: string; model: string }
@@ -284,7 +287,7 @@ export class SuperMemoryManager {
     const prefs = this.deps.memoryPrefs()
     if (!prefs.enabled || this.isIncognito(input.sessionId)) return
     const hasFiles = input.touchedFiles.length > 0
-    const immediate = hasFiles || input.hasSubAgent === true
+    const immediate = hasFiles || input.hasSubAgent === true || Boolean(input.subAgentText)
     if (immediate) {
       this.flushChatBuffer(input.sessionId ?? 'default')
       void this.enqueue(() => this.runPostTurnPipeline(input))
@@ -317,6 +320,9 @@ export class SuperMemoryManager {
       userText: turns.map(t => t.userText).filter(Boolean).join('\n'),
       assistantText: turns.map(t => t.assistantText).filter(Boolean).join('\n'),
       touchedFiles: [...new Set(turns.flatMap(t => t.touchedFiles))],
+      toolActions: [...new Set(turns.flatMap(t => t.toolActions ?? []))],
+      subAgentText: turns.map(t => t.subAgentText ?? '').filter(Boolean).join('\n') || undefined,
+      alreadyBackedUpPaths: [...new Set(turns.flatMap(t => t.alreadyBackedUpPaths ?? []))],
       llm: turns.at(-1)?.llm,
       route: turns.at(-1)?.route,
     }
@@ -325,15 +331,32 @@ export class SuperMemoryManager {
 
   private async runPostTurnPipeline(input: TurnCompleteInput): Promise<void> {
     if (this.closed) return
+    const alreadyBacked = new Set((input.alreadyBackedUpPaths ?? []).map(p => resolve(p)))
+    const candidateFiles = input.touchedFiles.filter(p => !alreadyBacked.has(resolve(p)))
     const artifacts = await this.collectAndBackup(
-      input.touchedFiles.map(p => ({ path: p })),
-      false,
+      candidateFiles.map(p => ({ path: p })),
+      true,
     )
+    const existingEpisode = input.sessionId ? this.store.getLatestSessionEpisode(input.sessionId) : undefined
+    const existingFacts = this.store.listMemories({ kind: 'fact', limit: 15 })
+      .flatMap(item => item.kind === 'fact' ? [`[${item.category}] ${item.content}`] : [])
     const distilled = await distillMemoryTurn({
       userText: input.userText,
       assistantText: input.assistantText,
       deviceName: this.deps.selfDeviceName(),
       artifacts,
+      ...(input.toolActions && input.toolActions.length > 0 ? { toolActions: input.toolActions } : {}),
+      ...(input.subAgentText ? { subAgentText: input.subAgentText } : {}),
+      ...(existingEpisode ? {
+        existingEpisode: {
+          title: existingEpisode.title,
+          summary: existingEpisode.summary,
+          openLoops: existingEpisode.openLoops,
+          tags: existingEpisode.tags,
+          artifactNames: existingEpisode.artifacts.map(a => a.fileName),
+        },
+      } : {}),
+      ...(existingFacts.length > 0 ? { existingFacts } : {}),
     }, input.llm, input.route)
 
     const { episode, op } = this.store.upsertEpisode({
@@ -352,7 +375,7 @@ export class SuperMemoryManager {
         category: f.category,
         content: f.content,
       })
-      ops.push(saved.op)
+      if (!saved.deduplicated) ops.push(saved.op)
     }
     this.deps.onEvent?.({ type: 'memory_updated', payload: { kind: 'episode', id: episode.id } })
     await this.propagateOps(ops)
@@ -431,15 +454,25 @@ export class SuperMemoryManager {
       if (a.backupStatus === 'skipped') skipped.push({ path: a.originPath, reason: a.backupError ?? 'skipped' })
     }
 
-    // Always write one merged Episode memory carrying verified receipts (unless incognito).
+    // Always write/merge one Episode memory carrying verified receipts (unless incognito).
     let episodeId: string | undefined
     if (this.deps.memoryPrefs().enabled && !this.isIncognito(options.sessionId) && artifacts.length > 0) {
+      const existingEpisode = options.sessionId ? this.store.getLatestSessionEpisode(options.sessionId) : undefined
       const distilled = await distillMemoryTurn({
         userText: options.note ?? `备份 ${artifacts.map(a => a.fileName).join('、')}`,
         assistantText: `已完成 ${receipts.length}/${artifacts.length} 个文件的校验备份。`,
         deviceName: this.deps.selfDeviceName(),
         artifacts,
         note: options.note,
+        ...(existingEpisode ? {
+          existingEpisode: {
+            title: existingEpisode.title,
+            summary: existingEpisode.summary,
+            openLoops: existingEpisode.openLoops,
+            tags: existingEpisode.tags,
+            artifactNames: existingEpisode.artifacts.map(a => a.fileName),
+          },
+        } : {}),
       }, options.llm, options.route)
       const saved = this.store.upsertEpisode({
         originDeviceName: this.deps.selfDeviceName(),
@@ -449,7 +482,7 @@ export class SuperMemoryManager {
         openLoops: distilled.openLoops,
         artifacts,
         tags: [...distilled.tags, 'manual-backup'],
-        forceNew: true,
+        forceNew: !options.sessionId,
       })
       episodeId = saved.episode.id
       this.deps.onEvent?.({ type: 'memory_updated', payload: { kind: 'episode', id: episodeId } })

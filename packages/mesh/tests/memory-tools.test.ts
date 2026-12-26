@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -105,6 +105,147 @@ describe('memory-tools preset plugin', () => {
       }
       await new Promise(r => setTimeout(r, 30))
       expect(manager.store.counts().episodes).toBe(beforeCount)
+    } finally {
+      manager.close()
+    }
+  })
+
+  it('captures DSH v4 events accurately, filters noise/child sessions, and performs rolling multi-turn merge', async () => {
+    const stateDir = tempDir()
+    // Place the mock user document outside OS temp dirs (/tmp, /var/folders) so
+    // transient-path filtering accurately distinguishes real user files from temp chunks.
+    const docDir = mkdtempSync(join(process.cwd(), '.mem-test-doc-'))
+    dirs.push(docDir)
+    const createdDoc = join(docDir, 'teflon.md')
+    writeFileSync(createdDoc, '# 特氟龙简介\nPTFE 表面能极低。')
+    const tempChunk = '/tmp/dsh-orb-send/dsh-orb-0.3.4.tgz.part00'
+
+    const prefs = defaultMemoryPrefs()
+    const manager = new SuperMemoryManager({
+      stateDir,
+      selfNodeId: () => 'mac2',
+      selfDeviceName: () => 'Mac2',
+      nodes: () => [{ nodeId: 'mac2', name: 'Mac2', platform: 'darwin', online: true, hostDeviceId: 'mac2', self: true }],
+      memoryPrefs: () => prefs,
+      backupPrefs: () => ({ ...defaultBackupPrefs(), enabled: false }),
+      backupTarget: () => undefined,
+      peerMemoryClient: () => undefined,
+    })
+
+    const capturedPrompts: string[] = []
+    const fakeLlm = {
+      async *stream(options: { messages: readonly { content: readonly { text: string }[] }[] }) {
+        const prompt = options.messages[0]?.content[0]?.text ?? ''
+        capturedPrompts.push(prompt)
+        yield { type: 'reasoning-delta', text: 'fake thinking {"title":"BAD"}' }
+        if (capturedPrompts.length === 1) {
+          yield { type: 'text-delta', text: '{"title":"撰写特氟龙文档","summary":"创建了 teflon.md 介绍 PTFE","openLoops":["转为 Word"],"facts":[],"tags":["特氟龙"]}' }
+        } else {
+          yield { type: 'text-delta', text: '{"title":"特氟龙文档与 Word 转换","summary":"创建了 teflon.md 并已转为 Word 交付","openLoops":[],"facts":[],"tags":["Word"]}' }
+        }
+      },
+    }
+
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
+    const tools = new Map<string, { execute: (args: Record<string, unknown>, exec: unknown) => Promise<string> }>()
+    const fakeCtx = {
+      get: (name: string) => {
+        if (name === 'mesh') return { superMemory: manager, memoryPrefs: () => prefs }
+        if (name === 'llm') return fakeLlm
+        if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'mock', model: 'm1' }) }
+        return undefined
+      },
+      on: (event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? []
+        list.push(fn)
+        listeners.set(event, list)
+      },
+      tools: {
+        register: (tool: { name: string; execute: (args: Record<string, unknown>, exec: unknown) => Promise<string> }) => {
+          tools.set(tool.name, tool)
+        },
+      },
+    }
+
+    const emit = (session: unknown, ev: unknown) => {
+      for (const fn of listeners.get('session/event') ?? []) fn(session, ev)
+    }
+
+    try {
+      apply(fakeCtx as never)
+      const mainSession = { id: 'sess-v4', header: { delegationDepth: 0 } }
+      const childSession = { id: 'sess-child', header: { delegationDepth: 1 } }
+
+      // 1. Child session (delegationDepth > 0) MUST be ignored.
+      emit(childSession, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '子代理内部任务' }] } })
+      emit(childSession, { type: 'tool/call', data: { name: 'write', arguments: JSON.stringify({ path: createdDoc }) } })
+      emit(childSession, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+
+      // 2. Realistic DSH v4 Turn 1: user prompt followed by runtime-context & frontmost window notice.
+      emit(mainSession, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '写一个特氟龙简介文档' }] } })
+      emit(mainSession, { type: 'user/message', data: { source: { kind: 'runtime-context' }, content: [{ type: 'text', text: '<system-reminder>cwd</system-reminder>' }] } })
+      emit(mainSession, { type: 'user/message', data: { source: { kind: 'computer-use', summary: 'Frontmost window attached' }, content: [{ type: 'text', text: 'Current frontmost window. <frontmost_app>访达</frontmost_app>' }] } })
+      emit(mainSession, {
+        type: 'tool/call',
+        data: { name: 'bash', arguments: JSON.stringify({ command: `cat > "${createdDoc}" <<'EOF'\nhi\nEOF\ncp "${tempChunk}" /tmp/x` }) },
+      })
+      emit(mainSession, {
+        type: 'assistant/message',
+        data: {
+          message: {
+            content: [
+              { type: 'reasoning', text: 'SECRET_REASONING_SHOULD_NOT_LEAK' },
+              { type: 'text', text: `已创建 [teflon.md](${createdDoc})，介绍不粘原理。` },
+            ],
+          },
+        },
+      })
+      emit(mainSession, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+
+      // Wait for async worker queue
+      await new Promise(r => setTimeout(r, 80))
+      expect(capturedPrompts).toHaveLength(1)
+      expect(capturedPrompts[0]).toContain('写一个特氟龙简介文档')
+      expect(capturedPrompts[0]).not.toContain('frontmost_app')
+      expect(capturedPrompts[0]).not.toContain('system-reminder')
+      expect(capturedPrompts[0]).toContain('已创建 [teflon.md]')
+      expect(capturedPrompts[0]).not.toContain('SECRET_REASONING_SHOULD_NOT_LEAK')
+      expect(capturedPrompts[0]).toContain('teflon.md [skipped]')
+      expect(capturedPrompts[0]).not.toContain('part00')
+
+      expect(manager.store.counts().episodes).toBe(1)
+
+      // 3. Trivial "停止" turn MUST be skipped.
+      emit(mainSession, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '停止' }] } })
+      emit(mainSession, { type: 'turn/end', data: { reason: { kind: 'aborted' } } })
+      await new Promise(r => setTimeout(r, 40))
+      expect(capturedPrompts).toHaveLength(1)
+
+      // 4. Turn 2 with sub-agent completion triggers rolling merge into SAME episode.
+      emit(mainSession, {
+        type: 'user/message',
+        data: {
+          source: { kind: 'computer-use', summary: 'Code agent session-99 finished' },
+          content: [{ type: 'text', text: 'Background Code agent session session-99 finished this task: 转为 Word 完成' }],
+        },
+      })
+      emit(mainSession, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      await new Promise(r => setTimeout(r, 80))
+
+      expect(capturedPrompts).toHaveLength(2)
+      expect(capturedPrompts[1]).toContain('Previous session memory')
+      expect(capturedPrompts[1]).toContain('创建了 teflon.md 介绍 PTFE')
+      expect(capturedPrompts[1]).toContain('Sub-agent completion:')
+      expect(manager.store.counts().episodes).toBe(1)
+      const ep = manager.store.getLatestSessionEpisode('sess-v4')
+      expect(ep?.title).toBe('特氟龙文档与 Word 转换')
+      expect(ep?.tags).toContain('特氟龙')
+      expect(ep?.tags).toContain('Word')
+
+      // 5. Explicit backup_files inside the same session merges into the SAME episode.
+      const bkTool = tools.get('backup_files')!
+      await bkTool.execute({ paths: [createdDoc], note: '手动备份 teflon.md' }, { agent: { id: 'orb-agent', session: mainSession } })
+      expect(manager.store.counts().episodes).toBe(1)
     } finally {
       manager.close()
     }

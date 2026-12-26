@@ -106,4 +106,89 @@ describe('SuperMemoryStore', () => {
       stalePc.close()
     }
   })
+
+  it('matches unspaced Chinese natural-language queries, deduplicates facts, and recalls core preferences', () => {
+    const store = new SuperMemoryStore(tempDir(), () => 'mac-node')
+    try {
+      store.upsertEpisode({
+        originDeviceName: 'Mac2',
+        sessionId: 's-teflon',
+        title: '创建特氟龙不粘锅简介',
+        summary: '在桌面生成了特氟龙不粘锅简介.md，介绍了 PTFE 不粘原理和安全温度',
+        tags: ['特氟龙', '不粘锅', 'markdown'],
+      })
+      const hits = store.search('帮我找一下昨天写的不粘锅特氟龙文档', 5)
+      expect(hits.episodes).toHaveLength(1)
+      expect(hits.episodes[0]!.title).toContain('特氟龙')
+
+      // Fact deduplication: exact & near-duplicate keep a single row and prefer the richer text.
+      const f1 = store.upsertFact({ originDeviceName: 'Mac2', category: 'preference', content: '以后汇报结论一律先写三点摘要' })
+      const f2 = store.upsertFact({ originDeviceName: 'Mac2', category: 'preference', content: '以后汇报结论一律先写三点摘要。' })
+      expect(f2.fact.id).toBe(f1.fact.id)
+      expect(f2.deduplicated).toBe(true)
+      expect(store.counts().facts).toBe(1)
+
+      const f3 = store.upsertFact({ originDeviceName: 'Mac2', category: 'preference', content: '以后汇报结论一律先写三点摘要再列细节' })
+      expect(f3.fact.id).toBe(f1.fact.id)
+      expect(f3.deduplicated).toBe(false)
+      expect(f3.fact.content).toBe('以后汇报结论一律先写三点摘要再列细节')
+      expect(store.counts().facts).toBe(1)
+
+      // Recall always surfaces core preference facts even when query shares no keywords.
+      const recalled = store.recall('查询天气', ['Mac2 (darwin, ONLINE, this device)'])
+      expect(recalled.promptBlock).toContain('以后汇报结论一律先写三点摘要再列细节')
+      expect(recalled.promptBlock).toMatch(/\[\d{4}-\d{2}-\d{2} \d{2}:\d{2} · Mac2\]/)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('ignores reasoning-delta braces, parses fenced JSON, and supports rolling fallback merge', async () => {
+    const { distillMemoryTurn, extractJsonObject, ruleBasedDistill } = await import('../src/memory-distiller.js')
+    expect(extractJsonObject('```json\n{"title":"OK","summary":"done"}\n```')).toEqual({ title: 'OK', summary: 'done' })
+    expect(extractJsonObject('note {bad} then {"title":"Real","summary":"parsed"}')).toEqual({ title: 'Real', summary: 'parsed' })
+
+    const fakeLlm = {
+      async *stream() {
+        yield { type: 'reasoning-delta', text: 'I should output {"title":"WRONG_REASONING","summary":"ignore me"}' }
+        yield { type: 'text-delta', text: '```json\n{"title":"滚动总结标题","summary":"保留前文并加入新进展","openLoops":["待发送手机"],"facts":[],"tags":["word"]}\n```' }
+      },
+    }
+    const res = await distillMemoryTurn({
+      deviceName: 'Mac2',
+      userText: '转成 Word',
+      assistantText: '已完成 Word',
+      artifacts: [],
+      existingEpisode: {
+        title: '特氟龙简介',
+        summary: '已生成桌面特氟龙简介 md',
+        openLoops: ['转成 Word'],
+        tags: ['特氟龙'],
+        artifactNames: ['特氟龙不粘锅简介.md'],
+      },
+    }, fakeLlm, { provider: 'mock', model: 'm1' })
+    expect(res.title).toBe('滚动总结标题')
+    expect(res.summary).toBe('保留前文并加入新进展')
+    expect(res.facts).toEqual([])
+    expect(res.tags).toContain('特氟龙')
+
+    const fallback = ruleBasedDistill({
+      deviceName: 'Mac2',
+      userText: '',
+      assistantText: '已完成导出',
+      artifacts: [],
+      subAgentText: 'Background Code agent session session-123 finished this task: 导出 Word 完成',
+      existingEpisode: {
+        title: '特氟龙简介',
+        summary: '已生成桌面特氟龙简介 md',
+        openLoops: [],
+        tags: ['特氟龙'],
+        artifactNames: [],
+      },
+    })
+    expect(fallback.title).toBe('特氟龙简介')
+    expect(fallback.summary).toContain('已生成桌面特氟龙简介 md')
+    expect(fallback.summary).toContain('导出 Word 完成')
+    expect(fallback.summary).not.toContain('Background Code agent session')
+  })
 })

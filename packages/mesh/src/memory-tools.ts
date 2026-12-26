@@ -2,9 +2,13 @@
  * Floating-orb preset plugin for Cross-Device Super Memory & Precision Backup.
  *
  * - Injects zero-latency local recall into `system-prompt` (`mesh:super-memory`).
- * - Listens to `session/event` to distill completed turns + touched files asynchronously.
+ * - Listens to DSH v4 `session/event` to accurately capture real user prompts,
+ *   assistant text replies (excluding reasoning), tool actions, sub-agent notices,
+ *   and modified local files — ignoring runtime reminders and foreground window chrome.
  * - Registers `backup_files`, `memory_note`, and `memory_search` tools for the orb Agent.
  */
+import { existsSync, statSync } from 'node:fs'
+import { basename } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { DistillLlm } from './memory-distiller.js'
@@ -20,11 +24,67 @@ export const MEMORY_SEARCH_TOOL = 'memory_search'
 interface TurnBuffer {
   userText: string
   assistantText: string
+  subAgentText: string
   touchedFiles: Set<string>
+  alreadyBackedUpPaths: Set<string>
+  toolActions: string[]
   hasSubAgent: boolean
 }
 
+interface SessionLike {
+  id?: string
+  seq?: number
+  header?: { delegationDepth?: number }
+  eventAt?(seq: number): { type?: string; data?: unknown } | undefined
+}
+
 const FILE_PATH_KEYS = ['path', 'file_path', 'filePath', 'targetPath', 'target', 'localPath']
+const TRIVIAL_TURN_RE = /^(?:停止|取消|算了|不用了|stop|cancel|ok|okay|好的|嗯|谢谢|thanks|收到)[!！。.?？\s]*$/i
+const BASH_WRITE_HINT_RE = /(?:>>?|\btee\b|\bcp\b|\bmv\b|\bpython3?\b|\bpandoc\b|\bsoffice\b|\btouch\b|\bcat\s+<<|writeFileSync|Out-File|Set-Content)/i
+
+function isTransientOrSystemPath(rawPath: string): boolean {
+  const norm = rawPath.replaceAll('\\', '/')
+  if (/^(?:\/tmp\/|\/private\/tmp\/|\/var\/folders\/|\/var\/tmp\/|\/dev\/|\/proc\/|\/sys\/|\/Applications\/|\/System\/|\/Library\/)/.test(norm)) {
+    return true
+  }
+  if (/\/\.dsh\/(?:sessions|dsh-mesh|storages|profiles)\//.test(norm)) return true
+  if (/\/(?:node_modules|\.git)\//.test(norm)) return true
+  if (/^[A-Za-z]:\/Windows\//i.test(norm) || /\/AppData\/Local\/Temp\//i.test(norm)) return true
+  if (/\.(?:part(?:\d+|\.[a-z]{2})?|tmp|lock)$/i.test(norm)) return true
+  return false
+}
+
+function isExistingLocalFile(filePath: string): boolean {
+  try {
+    return existsSync(filePath) && statSync(filePath).isFile()
+  } catch {
+    return false
+  }
+}
+
+function parseToolArgs(data: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!data) return undefined
+  if (data.args && typeof data.args === 'object' && !Array.isArray(data.args)) {
+    return data.args as Record<string, unknown>
+  }
+  if (data.input && typeof data.input === 'object' && !Array.isArray(data.input)) {
+    return data.input as Record<string, unknown>
+  }
+  if (typeof data.arguments === 'string' && data.arguments.trim() !== '') {
+    try {
+      const parsed = JSON.parse(data.arguments)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      return undefined
+    }
+  }
+  if (data.arguments && typeof data.arguments === 'object' && !Array.isArray(data.arguments)) {
+    return data.arguments as Record<string, unknown>
+  }
+  return undefined
+}
 
 function extractPaths(args: unknown): string[] {
   if (!args || typeof args !== 'object') return []
@@ -46,16 +106,139 @@ function extractPaths(args: unknown): string[] {
   return found
 }
 
-function textFromMessage(data: unknown): string {
+function extractPathsFromBash(command: string): string[] {
+  if (!command || !BASH_WRITE_HINT_RE.test(command)) return []
+  const out = new Set<string>()
+  const patterns = [
+    /"((?:\/|[A-Za-z]:\\)[^"\r\n]+)"/g,
+    /'((?:\/|[A-Za-z]:\\)[^'\r\n]+)'/g,
+    /(?:^|[\s>=])((?:\/|[A-Za-z]:\\)[^\s"'<>|;&]+)/g,
+  ]
+  for (const re of patterns) {
+    for (const m of command.matchAll(re)) {
+      const p = (m[1] ?? '').trim().replace(/[),.;:]+$/, '')
+      if (!p || p.length < 3 || isTransientOrSystemPath(p)) continue
+      if (isExistingLocalFile(p)) out.add(p)
+    }
+  }
+  return [...out]
+}
+
+function extractPathsFromProse(text: string): string[] {
+  if (!text) return []
+  const out = new Set<string>()
+  const patterns = [
+    /\[[^\]]*\]\(\s*<?((?:\/|[A-Za-z]:\\)[^)>\r\n]+)>?\s*\)/g,
+    /`((?:\/|[A-Za-z]:\\)[^`\r\n]+)`/g,
+    /(?:^|[\s：:])((?:\/Users\/|\/home\/|\/sdcard\/|[A-Za-z]:\\)[^\s"'`<>|;,)）]+)/g,
+  ]
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) {
+      const p = (m[1] ?? '').trim().replace(/[),.;:。，；]+$/, '')
+      if (!p || p.length < 4 || isTransientOrSystemPath(p)) continue
+      if (isExistingLocalFile(p)) out.add(p)
+    }
+  }
+  return [...out]
+}
+
+function extractTextParts(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map(part => {
+      if (!part || typeof part !== 'object') return ''
+      const p = part as { type?: unknown; text?: unknown }
+      if (p.type !== undefined && p.type !== 'text') return ''
+      return typeof p.text === 'string' ? p.text : ''
+    })
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+}
+
+function extractMessageText(data: unknown): string {
   if (!data || typeof data !== 'object') return ''
   const rec = data as Record<string, unknown>
-  if (typeof rec.text === 'string') return rec.text
-  if (typeof rec.content === 'string') return rec.content
-  if (Array.isArray(rec.content)) {
-    return rec.content
-      .map(part => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
-      .filter(Boolean)
-      .join(' ')
+  if (rec.message && typeof rec.message === 'object') {
+    const nested = extractTextParts((rec.message as Record<string, unknown>).content)
+    if (nested !== '') return nested
+  }
+  const direct = extractTextParts(rec.content)
+  if (direct !== '') return direct
+  return typeof rec.text === 'string' ? rec.text.trim() : ''
+}
+
+function appendCapped(prev: string, next: string, maxLen: number): string {
+  const clean = next.trim()
+  if (!clean) return prev
+  const merged = prev ? `${prev}\n${clean}` : clean
+  return merged.length > maxLen ? merged.slice(-maxLen) : merged
+}
+
+function summarizeToolAction(toolName: string, args: Record<string, unknown> | undefined): string | undefined {
+  if (!args) return undefined
+  if (toolName === 'remote_fs_copy') {
+    const fromPath = typeof args.from_path === 'string' ? args.from_path : ''
+    const fromDev = typeof args.from_device === 'string' ? args.from_device : ''
+    const toDev = typeof args.to_device === 'string' ? args.to_device : ''
+    const toPath = typeof args.to_path === 'string' ? args.to_path : ''
+    const base = basename(fromPath)
+    if (/\.part(?:\d+|\.[a-z]{2})?$/i.test(base)) {
+      const stripped = base.replace(/\.part(?:\d+|\.[a-z]{2})?$/i, '')
+      return `分片传输 ${stripped} (${fromDev} → ${toDev})`
+    }
+    return `传输文件 ${base || fromPath} (${fromDev} → ${toDev}:${toPath})`
+  }
+  if (toolName === 'remote_fs_write') {
+    const dev = typeof args.device === 'string' ? args.device : ''
+    const p = typeof args.path === 'string' ? args.path : ''
+    return `写入远端文件 ${dev}:${p}`
+  }
+  if (toolName === 'remote_fs_manage') {
+    const action = typeof args.action === 'string' ? args.action : ''
+    const dev = typeof args.device === 'string' ? args.device : ''
+    const p = typeof args.path === 'string' ? args.path : ''
+    return `远端文件操作(${action}) ${dev}:${p}`
+  }
+  if (toolName === 'remote_exec') {
+    const dev = typeof args.device === 'string' ? args.device : ''
+    const cmd = typeof args.command === 'string' ? args.command.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+    return `远端命令(${dev}): ${cmd}`
+  }
+  if (toolName === 'code_agent') {
+    const task = typeof args.task === 'string' ? args.task : (typeof args.prompt === 'string' ? args.prompt : '')
+    return task ? `本地后台任务: ${task.replace(/\s+/g, ' ').trim().slice(0, 100)}` : '本地后台任务'
+  }
+  if (toolName === 'device_agent') {
+    const dev = typeof args.device === 'string' ? args.device : ''
+    const task = typeof args.task === 'string' ? args.task : (typeof args.prompt === 'string' ? args.prompt : '')
+    return `跨端任务(${dev}): ${task.replace(/\s+/g, ' ').trim().slice(0, 100)}`
+  }
+  if (toolName === BACKUP_FILES_TOOL) {
+    const paths = Array.isArray(args.paths) ? args.paths.filter((p): p is string => typeof p === 'string') : []
+    return paths.length > 0 ? `备份文件: ${paths.map(p => basename(p)).join('、')}` : '备份文件'
+  }
+  if (['write', 'edit', 'write_file', 'edit_file'].includes(toolName)) {
+    const paths = extractPaths(args).filter(p => !isTransientOrSystemPath(p))
+    if (paths.length > 0) return `编辑文件 ${basename(paths[0]!)}`
+  }
+  return undefined
+}
+
+function latestUserQueryFromSession(session: SessionLike | undefined): string {
+  if (!session || typeof session.seq !== 'number' || typeof session.eventAt !== 'function') return ''
+  const minSeq = Math.max(0, session.seq - 24)
+  for (let seq = session.seq - 1; seq >= minSeq; seq -= 1) {
+    const ev = session.eventAt(seq)
+    if (ev?.type !== 'user/message' && ev?.type !== 'prompt/accepted') continue
+    const data = ev.data as { source?: { kind?: string; summary?: string } } | undefined
+    const kind = data?.source?.kind
+    if (kind !== undefined && kind !== 'user') continue
+    const txt = extractMessageText(ev.data)
+    if (txt && !txt.startsWith('<system-reminder>') && !txt.startsWith('Current frontmost window.')) {
+      return txt
+    }
   }
   return ''
 }
@@ -69,7 +252,15 @@ export function apply(ctx: Context): void {
   const getOrCreateTurn = (sessionId: string): TurnBuffer => {
     let turn = activeTurns.get(sessionId)
     if (!turn) {
-      turn = { userText: '', assistantText: '', touchedFiles: new Set(), hasSubAgent: false }
+      turn = {
+        userText: '',
+        assistantText: '',
+        subAgentText: '',
+        touchedFiles: new Set(),
+        alreadyBackedUpPaths: new Set(),
+        toolActions: [],
+        hasSubAgent: false,
+      }
       activeTurns.set(sessionId, turn)
     }
     return turn
@@ -92,11 +283,11 @@ export function apply(ctx: Context): void {
     promptSvc.section({
       name: 'mesh:super-memory',
       order: 65,
-      text: (context: { agent?: { id?: string; session?: { id?: string } } }) => {
+      text: (context: { agent?: { id?: string; session?: SessionLike } }) => {
         if (!mesh || !mesh.memoryPrefs().enabled) return ''
         const sessionId = context.agent?.session?.id ?? context.agent?.id ?? ''
         if (mesh.superMemory.isIncognito(sessionId)) return ''
-        const latestQuery = activeTurns.get(sessionId)?.userText ?? ''
+        const latestQuery = activeTurns.get(sessionId)?.userText || latestUserQueryFromSession(context.agent?.session)
         const recalled = mesh.superMemory.recall(latestQuery)
         if (!recalled.promptBlock) return ''
         return [
@@ -107,45 +298,104 @@ export function apply(ctx: Context): void {
     })
   }
 
-  // Capture floating-orb turns, touched files, and sub-agent completion deterministically.
+  // Capture floating-orb turns, touched files, tool actions, and sub-agent completion accurately.
   ctx.on('session/event', (session: unknown, event: unknown) => {
     if (!mesh || !event || typeof event !== 'object') return
-    const sessionId = session && typeof session === 'object' && typeof (session as { id?: unknown }).id === 'string'
-      ? (session as { id: string }).id
-      : 'default'
+    const sess = session && typeof session === 'object' ? session as SessionLike : undefined
+    if (typeof sess?.header?.delegationDepth === 'number' && sess.header.delegationDepth > 0) return
+    const sessionId = typeof sess?.id === 'string' && sess.id !== '' ? sess.id : 'default'
     const ev = event as { type?: string; data?: Record<string, unknown> }
+
     if (ev.type === 'user/message' || ev.type === 'prompt/accepted') {
+      const source = ev.data?.source as { kind?: string; summary?: string } | undefined
+      const kind = source?.kind
+      if (kind === 'runtime-context' || kind === 'user-approval' || kind === 'system' || kind === 'compaction') return
+      const txt = extractMessageText(ev.data)
+      if (!txt) return
+      if (txt.startsWith('<system-reminder>')) return
+      if (kind === 'computer-use' && (source?.summary === 'Frontmost window attached' || txt.startsWith('Current frontmost window.'))) {
+        return
+      }
+      if (txt.startsWith('Current frontmost window.')) return
+
       const turn = getOrCreateTurn(sessionId)
-      const txt = textFromMessage(ev.data)
-      if (txt) turn.userText = txt
+      if (kind === 'computer-use' || kind === 'code-agent' || kind === 'device-agent' || kind === 'plugin') {
+        turn.hasSubAgent = true
+        turn.subAgentText = appendCapped(turn.subAgentText, txt, 1200)
+        for (const p of extractPathsFromProse(txt)) turn.touchedFiles.add(p)
+        return
+      }
+      turn.userText = appendCapped(turn.userText, txt, 1600)
       return
     }
+
     if (ev.type === 'assistant/message') {
       const turn = getOrCreateTurn(sessionId)
-      const txt = textFromMessage(ev.data)
-      if (txt) turn.assistantText = `${turn.assistantText} ${txt}`.trim().slice(-2000)
+      const txt = extractMessageText(ev.data)
+      if (txt) {
+        turn.assistantText = appendCapped(turn.assistantText, txt, 2400)
+        for (const p of extractPathsFromProse(txt)) turn.touchedFiles.add(p)
+      }
       return
     }
+
     if (ev.type === 'tool/call') {
       const turn = getOrCreateTurn(sessionId)
       const toolName = String(ev.data?.name ?? ev.data?.toolName ?? '')
+      const parsedArgs = parseToolArgs(ev.data)
       if (toolName === 'code_agent' || toolName === 'device_agent' || toolName === 'background_agent') {
         turn.hasSubAgent = true
       }
-      if (['write', 'edit', 'write_file', 'edit_file', 'bash', 'pwsh', 'remote_fs_write'].includes(toolName)) {
-        for (const p of extractPaths(ev.data?.args ?? ev.data?.input)) turn.touchedFiles.add(p)
+      if (toolName === BACKUP_FILES_TOOL && parsedArgs) {
+        for (const p of extractPaths(parsedArgs)) turn.alreadyBackedUpPaths.add(p)
+      }
+      if (['write', 'edit', 'write_file', 'edit_file', 'remote_fs_write'].includes(toolName) && parsedArgs) {
+        for (const p of extractPaths(parsedArgs)) {
+          if (!isTransientOrSystemPath(p)) turn.touchedFiles.add(p)
+        }
+      } else if (toolName === 'remote_fs_copy' && parsedArgs) {
+        if (parsedArgs.from_device === 'local' && typeof parsedArgs.from_path === 'string' && !isTransientOrSystemPath(parsedArgs.from_path)) {
+          if (isExistingLocalFile(parsedArgs.from_path)) turn.touchedFiles.add(parsedArgs.from_path)
+        }
+        if (parsedArgs.to_device === 'local' && typeof parsedArgs.to_path === 'string' && !isTransientOrSystemPath(parsedArgs.to_path)) {
+          if (isExistingLocalFile(parsedArgs.to_path)) turn.touchedFiles.add(parsedArgs.to_path)
+        }
+      } else if ((toolName === 'bash' || toolName === 'pwsh') && parsedArgs && typeof parsedArgs.command === 'string') {
+        for (const p of extractPathsFromBash(parsedArgs.command)) turn.touchedFiles.add(p)
+      }
+      const actionSummary = summarizeToolAction(toolName, parsedArgs)
+      if (actionSummary && !turn.toolActions.includes(actionSummary) && turn.toolActions.length < 8) {
+        turn.toolActions.push(actionSummary)
       }
       return
     }
+
     if (ev.type === 'turn/end') {
       const turn = activeTurns.get(sessionId)
       activeTurns.delete(sessionId)
-      if (!turn || (!turn.userText && !turn.assistantText && turn.touchedFiles.size === 0)) return
+      if (!turn) return
+      const reasonKind = (ev.data?.reason as { kind?: string } | undefined)?.kind
+      if ((reasonKind === 'aborted' || reasonKind === 'cancelled') && turn.touchedFiles.size === 0 && turn.assistantText === '') {
+        return
+      }
+      const nothingMaterial = turn.touchedFiles.size === 0
+        && turn.toolActions.length === 0
+        && !turn.hasSubAgent
+        && turn.subAgentText === ''
+      if (nothingMaterial && (turn.userText === '' || TRIVIAL_TURN_RE.test(turn.userText.trim()))) {
+        return
+      }
+      if (!turn.userText && !turn.assistantText && !turn.subAgentText && turn.touchedFiles.size === 0 && turn.toolActions.length === 0) {
+        return
+      }
       mesh.superMemory.onTurnComplete({
         sessionId,
         userText: turn.userText,
         assistantText: turn.assistantText,
         touchedFiles: [...turn.touchedFiles],
+        toolActions: turn.toolActions,
+        subAgentText: turn.subAgentText || undefined,
+        alreadyBackedUpPaths: [...turn.alreadyBackedUpPaths],
         hasSubAgent: turn.hasSubAgent,
         llm,
         route: distillRoute(),
@@ -181,9 +431,14 @@ export function apply(ctx: Context): void {
       if (!mesh) return 'Error: interconnect mesh service is unavailable.'
       const rawPaths = Array.isArray(args.paths) ? args.paths.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : []
       if (rawPaths.length === 0) return 'Error: no file paths provided.'
-      const sessionId = exec && typeof exec === 'object' && 'agent' in exec && exec.agent && typeof exec.agent === 'object' && 'id' in exec.agent
-        ? String((exec.agent as { id?: unknown }).id ?? '')
+      const agentObj = exec && typeof exec === 'object' && 'agent' in exec && exec.agent && typeof exec.agent === 'object'
+        ? exec.agent as { id?: unknown; session?: { id?: unknown } }
         : undefined
+      const sessionId = typeof agentObj?.session?.id === 'string' && agentObj.session.id !== ''
+        ? agentObj.session.id
+        : typeof agentObj?.id === 'string' && agentObj.id !== ''
+          ? agentObj.id
+          : undefined
       const result = await mesh.superMemory.backupExplicitFiles(rawPaths, {
         note: typeof args.note === 'string' ? args.note : undefined,
         sessionId,
