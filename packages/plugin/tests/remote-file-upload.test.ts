@@ -17,7 +17,7 @@ describe('Remote upload tool transfer and receipts', () => {
       const root = await mkdtemp(join(tmpdir(), 'remote-upload-limit-'))
       const local = join(root, 'large.bin')
       await writeFile(local, '')
-      await truncate(local, 21 * 1024 * 1024)
+      await truncate(local, 101 * 1024 * 1024)
       let mode = initial
       const rpc = vi.fn(async (method: string, params: { uploadId: string }) => {
         if (method === 'workspace.upload.open') {

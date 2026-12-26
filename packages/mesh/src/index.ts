@@ -36,6 +36,12 @@ export function apply(ctx: Context, entry: MeshConfig | undefined = undefined): 
       platform: config.platform,
       ...(config.receiveDir === undefined ? {} : { workspacePaths: [config.receiveDir] }),
       auditInbound: service.inboundAuditSink(),
+      memoryRpc: (method, params) => service.superMemory.handlePeerRpc(method, params),
+      backupHost: {
+        selfNodeId: () => service.selfNodeId(),
+        selfDeviceName: () => service.selfDeviceName(),
+        config: () => service.backupHostConfig(),
+      },
     })
     try {
       ;(runtimeContext as unknown as { provide(name: string, value: unknown): void }).provide('mesh', service)

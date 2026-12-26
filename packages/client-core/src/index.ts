@@ -39,6 +39,8 @@ interface PendingCall {
 /** Per-call override for endpoints that legitimately outlive the client-wide deadline. */
 export interface RemoteRpcOptions {
   timeoutMs?: number
+  /** Optional raw binary payload sent via `"DSHB"` framing alongside RPC params. */
+  binaryPayload?: Uint8Array
 }
 
 export class RemoteClientCore {
@@ -82,7 +84,9 @@ export class RemoteClientCore {
     }
 
     const timeoutMs = typeof options === 'number' ? options : callTimeoutMs(this.timeoutMs, options)
+    const binaryPayload = typeof options === 'object' && options !== null ? options.binaryPayload : undefined
     const request = createRpcRequest(method as RpcMethod, params)
+    if (binaryPayload !== undefined) request.binaryPayload = binaryPayload
     const result = new Promise<TResult>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.rejectPending(
@@ -175,7 +179,17 @@ export class RemoteClientCore {
   private handleResponse(message: RemoteMessage<RpcResponsePayload>): void {
     const pending = this.takePending(message.payload.requestId)
     if (pending === undefined) return
-    pending.resolve(message.payload.result)
+    const result = message.payload.result
+    if (
+      message.binaryPayload !== undefined
+      && result !== null
+      && typeof result === 'object'
+      && !Array.isArray(result)
+    ) {
+      pending.resolve({ ...(result as Record<string, unknown>), binaryPayload: message.binaryPayload })
+      return
+    }
+    pending.resolve(result)
   }
 
   private handleError(message: RemoteMessage<RpcErrorPayload>): void {

@@ -6,7 +6,7 @@ import { extname, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { RpcError } from './safe-error.js'
 
-export const WORKSPACE_UPLOAD_BYTES = 20 * 1024 * 1024
+export const WORKSPACE_UPLOAD_BYTES = 100 * 1024 * 1024
 export const WORKSPACE_UPLOAD_CHUNK = 64 * 1024
 const scope = z.object({ sessionId: z.string().min(1).max(512), uploadId: z.string().uuid() }).strict()
 const openParams = scope.extend({ name: z.string().min(1), totalBytes: z.number().int().min(0).max(workspaceUploadMaxBytes("LAN")) }).strict()

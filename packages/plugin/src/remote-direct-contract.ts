@@ -16,11 +16,15 @@ export const auditSchema = z.object({
 export type RemoteAudit = z.infer<typeof auditSchema>
 
 export const FS_CHUNK_BYTES = 128 * 1024
-/** Base64 for one 128 KiB chunk stays well below the 4 MiB secure-message cap. */
+/** Base64 for one legacy 128 KiB chunk stays well below the 4 MiB secure-message cap. */
 export const FS_CHUNK_BASE64_MAX = Math.ceil(FS_CHUNK_BYTES / 3) * 4 + 8
+/** High-speed parallel transfer chunks aligned with the backup channel. */
+export const FS_FAST_CHUNK_MAX_BYTES = 512 * 1024
+export const FS_RELAY_FAST_CHUNK_BYTES = 256 * 1024
+export const FS_FAST_CHUNK_BASE64_MAX = Math.ceil(FS_FAST_CHUNK_MAX_BYTES / 3) * 4 + 8
 export const IMAGE_READ_MAX_BYTES = 10 * 1024 * 1024
 export const DIRECT_FILE_MAX_BYTES = 500 * 1024 * 1024
-export const RELAY_FILE_MAX_BYTES = 50 * 1024 * 1024
+export const RELAY_FILE_MAX_BYTES = 100 * 1024 * 1024
 
 export interface FsEntry {
   name: string
@@ -82,8 +86,10 @@ export const fsReadTextParams = z.object({
 export const fsReadChunkParams = z.object({
   path: z.string().min(1).max(4096),
   offset: z.number().int().min(0),
-  length: z.number().int().min(1).max(FS_CHUNK_BYTES),
+  length: z.number().int().min(1).max(FS_FAST_CHUNK_MAX_BYTES),
   expectedVersion: z.string().max(128).optional(),
+  compress: z.boolean().optional(),
+  binary: z.boolean().optional(),
   audit: auditSchema,
 }).strict()
 export const fsWriteOpenParams = z.object({
@@ -91,14 +97,20 @@ export const fsWriteOpenParams = z.object({
   totalBytes: z.number().int().min(0).max(DIRECT_FILE_MAX_BYTES),
   overwrite: z.boolean(),
   createParents: z.boolean().optional(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   audit: auditSchema,
 }).strict()
 export const fsWriteChunkParams = z.object({
   uploadId: z.string().min(1).max(120),
   offset: z.number().int().min(0),
-  dataBase64: z.string().max(FS_CHUNK_BASE64_MAX),
+  dataBase64: z.string().max(FS_FAST_CHUNK_BASE64_MAX).optional(),
+  compressed: z.enum(['none', 'gzip']).optional(),
+  uncompressedBytes: z.number().int().min(0).max(FS_FAST_CHUNK_MAX_BYTES).optional(),
 }).strict()
-export const fsWriteCommitParams = z.object({ uploadId: z.string().min(1).max(120) }).strict()
+export const fsWriteCommitParams = z.object({
+  uploadId: z.string().min(1).max(120),
+  expectedSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+}).strict()
 export const fsWriteAbortParams = fsWriteCommitParams
 export const fsMkdirParams = z.object({
   path: z.string().min(1).max(4096), recursive: z.boolean().optional(), audit: auditSchema,
@@ -150,6 +162,7 @@ export type FsMethod = keyof typeof fsMethodSchemas
 export const FS_METHODS = Object.keys(fsMethodSchemas) as FsMethod[]
 export const EXEC_METHOD = 'mesh.exec.run' as const
 export const DIRECT_FS_CAPABILITY = 'mesh.fs.v1'
+export const DIRECT_FS_FAST_CAPABILITY = 'mesh.fs.fast.v1'
 export const DIRECT_EXEC_CAPABILITY = 'mesh.exec.v1'
 
 export const DATA_BOUNDARY_PREFIX = (deviceName: string): string =>

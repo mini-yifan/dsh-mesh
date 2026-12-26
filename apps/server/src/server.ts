@@ -14,6 +14,7 @@ import { readAccountEnv, type AccountEnv } from './account-config.js'
 import { Gateway } from './gateway.js'
 import { buildIceServers, parseIceConfig, type IceConfig } from './ice.js'
 import { Logger, type LogLevel } from './logger.js'
+import { MailboxStore, MAILBOX_MAX_CIPHERTEXT_BYTES, MAILBOX_MAX_TTL_MS } from './mailbox-store.js'
 import {
   FORCE_TERMINATE_GRACE_MS_RANGE,
   HEARTBEAT_DISCONNECT_MS_MAX,
@@ -116,6 +117,17 @@ const createPairingSchema = z.object({
   ttlMinutes: z.number().int().min(1).max(1440).optional(),
 }).strict()
 const renameSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict()
+const mailboxPutSchema = z.object({
+  senderNodeId: z.string().trim().min(1).max(128),
+  recipientNodeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(64),
+  ciphertextBase64: z.string().min(1).max(Math.ceil(MAILBOX_MAX_CIPHERTEXT_BYTES / 3) * 4 + 16),
+  nonceBase64: z.string().min(1).max(64),
+  keyId: z.string().trim().min(1).max(64),
+  ttlMs: z.number().int().min(60_000).max(MAILBOX_MAX_TTL_MS).optional(),
+}).strict()
+const mailboxAckSchema = z.object({
+  envelopeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(200),
+}).strict()
 const MESH_API = 1
 const publicDir = fileURLToPath(new URL('../dist/public/', import.meta.url))
 function readAssets(): Map<string, Buffer> {
@@ -129,13 +141,13 @@ function readAssets(): Map<string, Buffer> {
   }
   return assets
 }
-async function body(req: IncomingMessage): Promise<unknown> {
+async function body(req: IncomingMessage, maxBytes = 16384): Promise<unknown> {
   if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) throw new ApiError('INVALID_MESSAGE', 415)
   let length = 0
   const chunks: Buffer[] = []
   for await (const chunk of req) {
     length += chunk.length
-    if (length > 16384) throw new ApiError('FRAME_TOO_LARGE', 413)
+    if (length > maxBytes) throw new ApiError('FRAME_TOO_LARGE', 413)
     chunks.push(chunk)
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw new ApiError('INVALID_MESSAGE') }
@@ -283,6 +295,7 @@ export function createRemoteServer(config: Config) {
   const trustedProxyIps = normalizeTrustedProxyIps(config.trustedProxyIps)
   const ice = config.ice ?? parseIceConfig({})
   const store = new Store(config.dataFile, config.account.trim(), config.password)
+  const mailbox = new MailboxStore(`${config.dataFile}.mailbox.json`)
   const assets = readAssets()
   const sessions = new Map<string, number>()
   const limits = new Map<string, { count: number; until: number }>()
@@ -510,7 +523,9 @@ export function createRemoteServer(config: Config) {
     const nodeRevokeMatch = /^\/api\/v1\/admin\/nodes\/([^/]+)\/revoke$/.exec(path)
     if (method === 'POST' && nodeRevokeMatch) {
       const account = accountAuth(req), scope = ownerScope(account)
-      store.revokeNode(nodeRevokeMatch[1]!, scope)
+      const revokedNodeId = nodeRevokeMatch[1]!
+      store.revokeNode(revokedNodeId, scope)
+      mailbox.removeNode(scope ?? hash(store.account), revokedNodeId)
       json(res, 200, { status: 'revoked' }); return
     }
     if (method === 'POST' && path === '/api/v1/devices/register-with-code') {
@@ -553,7 +568,9 @@ export function createRemoteServer(config: Config) {
       json(res, 200, store.refresh(data.deviceId, data.refreshToken)); return
     }
     if (method === 'DELETE' && path === '/api/v1/devices/self') {
-      store.revoke(deviceAuth(req).descriptor.deviceId); json(res, 200, { status: 'revoked' }); return
+      const source = deviceAuth(req)
+      if (source.nodeId) mailbox.removeNode(source.owner ?? hash(store.account), source.nodeId)
+      store.revoke(source.descriptor.deviceId); json(res, 200, { status: 'revoked' }); return
     }
     if (method === 'GET' && path === '/api/v1/nodes/self') {
       const source = deviceAuth(req)
@@ -563,7 +580,50 @@ export function createRemoteServer(config: Config) {
       const source = deviceAuth(req)
       const node = store.nodeForDevice(source.descriptor.deviceId, source.owner)
       store.revokeNode(node.id, source.owner)
+      mailbox.removeNode(source.owner ?? hash(store.account), node.id)
       json(res, 200, { status: 'revoked' }); return
+    }
+    if (method === 'POST' && path === '/api/v1/memory/mailbox/put') {
+      const source = deviceAuth(req)
+      const owner = source.owner ?? hash(store.account)
+      const input = mailboxPutSchema.parse(await body(req, 512 * 1024))
+      const senderNode = store.nodeForDevice(source.descriptor.deviceId, source.owner)
+      if (input.senderNodeId !== senderNode.id) throw new ApiError('MEMBERSHIP_REQUIRED', 403)
+      const validNodeIds = new Set(store.listNodes(source.owner).map(n => n.id))
+      const filteredRecipients = input.recipientNodeIds.filter(id => id !== senderNode.id && validNodeIds.has(id))
+      if (filteredRecipients.length === 0) throw new ApiError('MAILBOX_NO_RECIPIENTS', 400)
+      try {
+        const result = mailbox.put({
+          owner,
+          senderNodeId: senderNode.id,
+          recipientNodeIds: filteredRecipients,
+          ciphertextBase64: input.ciphertextBase64,
+          nonceBase64: input.nonceBase64,
+          keyId: input.keyId,
+          ...(input.ttlMs === undefined ? {} : { ttlMs: input.ttlMs }),
+        })
+        json(res, 201, result); return
+      } catch (error) {
+        const code = error instanceof Error ? error.message : 'MAILBOX_ERROR'
+        throw new ApiError(code, code === 'MAILBOX_PAYLOAD_TOO_LARGE' ? 413 : 400)
+      }
+    }
+    if (method === 'GET' && path === '/api/v1/memory/mailbox/pull') {
+      const source = deviceAuth(req)
+      const owner = source.owner ?? hash(store.account)
+      const node = store.nodeForDevice(source.descriptor.deviceId, source.owner)
+      json(res, 200, { items: mailbox.pull(owner, node.id) }); return
+    }
+    if (method === 'POST' && path === '/api/v1/memory/mailbox/ack') {
+      const source = deviceAuth(req)
+      const owner = source.owner ?? hash(store.account)
+      const node = store.nodeForDevice(source.descriptor.deviceId, source.owner)
+      const input = mailboxAckSchema.parse(await body(req, 64 * 1024))
+      json(res, 200, mailbox.ack(owner, node.id, input.envelopeIds)); return
+    }
+    if (method === 'DELETE' && path === '/api/v1/memory/mailbox/clear') {
+      const source = deviceAuth(req)
+      json(res, 200, mailbox.clearOwner(source.owner ?? hash(store.account))); return
     }
     if (method === 'GET' && path === '/api/v1/me') { json(res, 200, deviceWithNode(deviceAuth(req))); return }
     if (method === 'GET' && path === '/api/v1/turn/credentials') {
@@ -607,9 +667,11 @@ export function createRemoteServer(config: Config) {
   return {
     server,
     store,
+    mailbox,
     gateway,
     logger,
     close: async () => {
+      mailbox.close()
       gateway.close()
       store.flush()
       server.closeAllConnections()

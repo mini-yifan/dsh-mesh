@@ -16,6 +16,8 @@ import type { SafeLogger } from './logging.js'
 import { RpcRouter } from './rpc-router.js'
 import { RemoteFsBridge } from './remote-fs-bridge.js'
 import { RemoteExecBridge } from './remote-exec-bridge.js'
+import { BackupHostBridge, type BackupHostConfig } from './backup-host-bridge.js'
+import type { MemoryRpcMethod } from './memory-backup-contract.js'
 import { DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 import { RemoteFileViewerBridge, type FileViewerHostServiceLike } from './file-viewer-bridge.js'
 import {
@@ -91,6 +93,14 @@ export interface DirectAccessHostConfig {
     errorCode?: string
     durationMs: number
   }) => void
+  /** Optional Super Memory sync handler supplied by MeshService. */
+  memoryRpc?: (method: MemoryRpcMethod, params: unknown, peer: { deviceId: string; name: string }) => Promise<unknown>
+  /** Optional local backup receiver config and identity supplied by MeshService. */
+  backupHost?: {
+    selfNodeId: () => string
+    selfDeviceName: () => string
+    config: () => BackupHostConfig
+  }
 }
 
 export class HostPluginRuntime {
@@ -223,6 +233,15 @@ export class HostPluginRuntime {
           })
         },
       })
+      const backupHost = this.directAccess?.backupHost === undefined ? undefined : new BackupHostBridge({
+        stateDir: this.directAccess.stateDir,
+        selfNodeId: this.directAccess.backupHost.selfNodeId,
+        selfDeviceName: this.directAccess.backupHost.selfDeviceName,
+        config: this.directAccess.backupHost.config,
+        transportMode: context.transportMode,
+      })
+      const memoryRpc = this.directAccess?.memoryRpc === undefined ? undefined
+        : (method: MemoryRpcMethod, params: unknown) => this.directAccess!.memoryRpc!(method, params, { deviceId: context.peerDeviceId, name: peerName })
       return new RpcRouter(
         undefined,
         this.logger,
@@ -243,6 +262,8 @@ export class HostPluginRuntime {
         ), undefined, context.transportMode),
         remoteFs,
         remoteExec,
+        backupHost,
+        memoryRpc,
       )
     }, this.logger)
     if (config.serverUrl !== undefined) {

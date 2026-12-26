@@ -1,3 +1,5 @@
+import type { BackupPrefs, MemoryPrefs } from './memory-types.js'
+export * from './memory-types.js'
 export interface MeshNode {
   nodeId: string
   name: string
@@ -74,6 +76,8 @@ export interface MeshPrefs {
   allowedCallers: string[]
   allowGuardedTools: boolean
   receiveDir?: string
+  memory?: MemoryPrefs
+  backup?: BackupPrefs
 }
 
 export interface MeshTask {

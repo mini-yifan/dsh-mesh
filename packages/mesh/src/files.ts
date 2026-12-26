@@ -12,9 +12,9 @@ export const RETURN_DIR = '.mesh-out'
 export const RECEIVE_DIR = '.mesh-in'
 
 /** The relay upload budget used by `workspace.upload.*`. */
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 /** The scoped file carrier download budget used by `workspaceFiles/readBytes`. */
-export const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+export const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 
 const UPLOAD_CHUNK = 64 * 1024
 const DOWNLOAD_CHUNK = 256 * 1024

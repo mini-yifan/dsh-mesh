@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -400,6 +402,76 @@ describe('RemoteFsBridge (TD-4)', () => {
       expect(result.matches.map(m => basename(m.path))).toEqual(['note.txt'])
     } finally {
       fs.closeAll()
+    }
+  })
+
+  it('supports out-of-order parallel binary gzip writeChunk with SHA-256 commit & instant dedup', async () => {
+    const root = fresh()
+    const target = join(root, 'fast.txt')
+    const partA = Buffer.from('A'.repeat(4096))
+    const partB = Buffer.from('B'.repeat(4096))
+    const full = Buffer.concat([partA, partB])
+    const sha256 = createHash('sha256').update(full).digest('hex')
+    const fs = bridge(root)
+    try {
+      const opened = await fs.call('mesh.fs.writeOpen', {
+        path: target, totalBytes: full.length, overwrite: true, sha256, audit,
+      }) as { uploadId: string; alreadySynced?: boolean }
+      expect(opened.alreadySynced).toBeUndefined()
+      // Send chunk 2 BEFORE chunk 1 using raw binary payload + gzip.
+      await fs.call('mesh.fs.writeChunk', {
+        uploadId: opened.uploadId, offset: partA.length, compressed: 'gzip', uncompressedBytes: partB.length,
+      }, new Uint8Array(gzipSync(partB)))
+      await fs.call('mesh.fs.writeChunk', {
+        uploadId: opened.uploadId, offset: 0, compressed: 'none', uncompressedBytes: partA.length,
+      }, new Uint8Array(partA))
+      const committed = await fs.call('mesh.fs.writeCommit', {
+        uploadId: opened.uploadId, expectedSha256: sha256,
+      }) as { bytes: number }
+      expect(committed.bytes).toBe(full.length)
+      expect(readFileSync(target).equals(full)).toBe(true)
+
+      // Second overwrite with identical SHA-256 deduplicates instantly.
+      const dedup = await fs.call('mesh.fs.writeOpen', {
+        path: target, totalBytes: full.length, overwrite: true, sha256, audit,
+      }) as { uploadId: string; alreadySynced?: boolean }
+      expect(dedup.alreadySynced).toBe(true)
+      expect(dedup.uploadId).toBe('')
+    } finally {
+      fs.closeAll()
+    }
+  })
+
+  it('supports binary compressed readChunk up to 512 KiB and 100 MiB relay cap', async () => {
+    const root = fresh()
+    const file = join(root, 'big-text.txt')
+    const content = Buffer.from('hello world '.repeat(40_000)) // 480 KiB
+    writeFileSync(file, content)
+    const relayFs = new RemoteFsBridge({
+      stateDir: join(root, 'state'),
+      platform: process.platform,
+      transportMode: () => 'Relay',
+    })
+    try {
+      const chunk = await relayFs.call('mesh.fs.readChunk', {
+        path: file, offset: 0, length: 512 * 1024, compress: true, binary: true, audit,
+      }) as { binaryPayload?: Uint8Array; compressed?: string; uncompressedBytes?: number; eof: boolean }
+      expect(chunk.eof).toBe(true)
+      expect(chunk.compressed).toBe('gzip')
+      expect(chunk.uncompressedBytes).toBe(content.length)
+      expect(chunk.binaryPayload).toBeInstanceOf(Uint8Array)
+      expect(chunk.binaryPayload!.byteLength).toBeLessThan(content.length / 2)
+
+      // 71 MiB allowed on Relay; 101 MiB rejected on Relay.
+      const ok71 = await relayFs.call('mesh.fs.writeOpen', {
+        path: join(root, '71mb.bin'), totalBytes: 71 * 1024 * 1024, overwrite: true, audit,
+      }) as { uploadId: string }
+      await relayFs.call('mesh.fs.writeAbort', { uploadId: ok71.uploadId })
+      await expect(relayFs.call('mesh.fs.writeOpen', {
+        path: join(root, '101mb.bin'), totalBytes: 101 * 1024 * 1024, overwrite: true, audit,
+      })).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' })
+    } finally {
+      relayFs.closeAll()
     }
   })
 })

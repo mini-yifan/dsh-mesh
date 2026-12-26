@@ -19,7 +19,12 @@ import type { WorkspaceUploadHost } from './workspace-upload.js'
 import type { PluginRouteBridge } from './plugin-route-bridge.js'
 import type { RemoteFsBridge } from './remote-fs-bridge.js'
 import type { RemoteExecBridge } from './remote-exec-bridge.js'
-import { FS_METHODS, EXEC_METHOD, DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
+import type { BackupHostBridge } from './backup-host-bridge.js'
+import { FS_METHODS, EXEC_METHOD, DIRECT_FS_CAPABILITY, DIRECT_FS_FAST_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
+import {
+  BACKUP_BINARY_CAPABILITY, BACKUP_RPC_METHODS, BACKUP_TRANSFER_CAPABILITY,
+  MEMORY_RPC_METHODS, MEMORY_SYNC_CAPABILITY, type BackupRpcMethod, type MemoryRpcMethod,
+} from './memory-backup-contract.js'
 
 export { RpcError } from './safe-error.js'
 
@@ -64,6 +69,8 @@ const apiMethods = new Set([
   'workspace.upload.abort',
   ...FS_METHODS,
   EXEC_METHOD,
+  ...MEMORY_RPC_METHODS,
+  ...BACKUP_RPC_METHODS,
 ])
 
 export const HOST_CAPABILITIES = [
@@ -76,7 +83,11 @@ export const HOST_CAPABILITIES = [
   'agent.acp.v1',
   'agent.acp.transfer.v1',
   DIRECT_FS_CAPABILITY,
+  DIRECT_FS_FAST_CAPABILITY,
   DIRECT_EXEC_CAPABILITY,
+  MEMORY_SYNC_CAPABILITY,
+  BACKUP_TRANSFER_CAPABILITY,
+  BACKUP_BINARY_CAPABILITY,
 ] as const
 
 export class RpcRouter {
@@ -97,6 +108,8 @@ export class RpcRouter {
     /** Direct FS / Exec bridges are per-connection: they carry the inbound audit sink. */
     private readonly remoteFs?: RemoteFsBridge,
     private readonly remoteExec?: RemoteExecBridge,
+    private readonly backupHost?: BackupHostBridge,
+    private readonly memoryRpc?: (method: MemoryRpcMethod, params: unknown) => Promise<unknown>,
   ) {}
 
   async closePeerStreams(): Promise<void> {
@@ -107,6 +120,7 @@ export class RpcRouter {
       this.acp?.closeAll(),
       this.workspaceUpload?.closeAll(),
       Promise.resolve(this.remoteFs?.closeAll()),
+      Promise.resolve(this.backupHost?.closeAll()),
     ])
   }
 
@@ -126,7 +140,7 @@ export class RpcRouter {
     this.active += 1
     const startedAt = performance.now()
     try {
-      const result = await this.invoke(request.payload.method, request.payload.params)
+      const result = await this.invoke(request.payload.method, request.payload.params, request.binaryPayload)
       const subMethod = typeof (request.payload.params as Record<string, unknown> | undefined)?.method === 'string'
         ? String((request.payload.params as Record<string, unknown>).method)
         : undefined
@@ -135,6 +149,16 @@ export class RpcRouter {
         ...(subMethod ? { subMethod } : {}),
         durationMs: Math.round(performance.now() - startedAt),
       })
+      if (
+        result !== null
+        && typeof result === 'object'
+        && !Array.isArray(result)
+        && 'binaryPayload' in result
+        && (result as { binaryPayload?: unknown }).binaryPayload instanceof Uint8Array
+      ) {
+        const { binaryPayload: responseBinary, ...jsonResult } = result as Record<string, unknown> & { binaryPayload: Uint8Array }
+        return createRpcResponse(request.id, jsonResult, responseBinary)
+      }
       return createRpcResponse(request.id, result)
     } catch (error: unknown) {
       const response = errorResponse(request.id, error)
@@ -155,7 +179,7 @@ export class RpcRouter {
     }
   }
 
-  private invoke(method: string, params: unknown): Promise<unknown> | unknown {
+  private invoke(method: string, params: unknown, binaryPayload?: Uint8Array): Promise<unknown> | unknown {
     switch (method) {
       case 'harness.transport.describe': {
         emptyParamsSchema.parse(params)
@@ -239,9 +263,31 @@ export class RpcRouter {
       case 'mesh.fs.mkdir':
       case 'mesh.fs.move':
       case 'mesh.fs.delete': {
-        return this.requireRemoteFs().call(method as Parameters<RemoteFsBridge['call']>[0], params)
+        return binaryPayload !== undefined
+          ? this.requireRemoteFs().call(method as Parameters<RemoteFsBridge['call']>[0], params, binaryPayload)
+          : this.requireRemoteFs().call(method as Parameters<RemoteFsBridge['call']>[0], params)
       }
       case 'mesh.exec.run': return this.requireRemoteExec().run(params)
+      case 'mesh.memory.watermarks':
+      case 'mesh.memory.pull':
+      case 'mesh.memory.push':
+      case 'mesh.memory.keyExchange': {
+        if (this.memoryRpc === undefined) {
+          throw new RpcError('FEATURE_NOT_SUPPORTED', 'Super memory sync is unavailable on this Host.')
+        }
+        return this.memoryRpc(method as MemoryRpcMethod, params)
+      }
+      case 'mesh.backup.probe':
+      case 'mesh.backup.chunk':
+      case 'mesh.backup.commit':
+      case 'mesh.backup.abort':
+      case 'mesh.backup.delete':
+      case 'mesh.backup.stats': {
+        if (this.backupHost === undefined) {
+          throw new RpcError('FEATURE_NOT_SUPPORTED', 'Backup receiver is unavailable on this Host.')
+        }
+        return this.backupHost.call(method as BackupRpcMethod, params, binaryPayload)
+      }
       default: throw new RpcError('METHOD_NOT_FOUND', 'The requested method does not exist.')
     }
   }

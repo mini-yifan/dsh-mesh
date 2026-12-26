@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { MeshNode, MeshPrefs, MeshTask } from './types.js'
+import { defaultBackupPrefs, defaultMemoryPrefs } from './memory-types.js'
 
 export interface MeshState {
   v: 1
@@ -25,6 +26,8 @@ export const defaultPrefs = (): MeshPrefs => ({
   allowIncoming: true,
   allowedCallers: [],
   allowGuardedTools: false,
+  memory: defaultMemoryPrefs(),
+  backup: defaultBackupPrefs(),
 })
 
 export function normalizeDeviceName(raw: string): string {
@@ -99,6 +102,14 @@ export function loadState(stateDir: string): MeshState | undefined {
         allowedCallers: Array.isArray(value.prefs?.allowedCallers) ? value.prefs!.allowedCallers.filter(item => typeof item === 'string') : [],
         allowGuardedTools: value.prefs?.allowGuardedTools === true,
         ...(typeof value.prefs?.receiveDir === 'string' ? { receiveDir: value.prefs.receiveDir } : {}),
+        memory: {
+          ...defaultMemoryPrefs(),
+          ...(value.prefs?.memory && typeof value.prefs.memory === 'object' ? value.prefs.memory : {}),
+        },
+        backup: {
+          ...defaultBackupPrefs(),
+          ...(value.prefs?.backup && typeof value.prefs.backup === 'object' ? value.prefs.backup : {}),
+        },
       },
       tasks: Array.isArray(value.tasks) ? value.tasks.filter(item => item !== null && typeof item === 'object') as MeshTask[] : [],
     }

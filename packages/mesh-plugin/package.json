@@ -31,6 +31,11 @@
       "types": "./dist/remote-direct-tools.d.ts",
       "import": "./dist/remote-direct-tools.js",
       "default": "./dist/remote-direct-tools.js"
+    },
+    "./memory-tools": {
+      "types": "./dist/memory-tools.d.ts",
+      "import": "./dist/memory-tools.js",
+      "default": "./dist/memory-tools.js"
     }
   },
   "files": [

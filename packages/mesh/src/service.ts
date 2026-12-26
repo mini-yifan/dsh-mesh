@@ -18,8 +18,10 @@ import type { ResolvedMeshConfig } from './config.js'
 import { MeshAuditLog, type MeshAuditEntry, type MeshAuditInput, type MeshAuditQuery } from './audit-log.js'
 import {
   DIRECT_EXEC_CAPABILITY, DIRECT_FS_CAPABILITY, EXEC_METHOD,
-  RemoteFsBridge, RemoteExecBridge, type FsMethod,
+  RemoteFsBridge, RemoteExecBridge, BackupHostBridge, type FsMethod, type BackupHostConfig,
 } from 'ds-harness-remote/internal'
+import { SuperMemoryManager, type MailboxTransport } from './super-memory-manager.js'
+import { defaultBackupPrefs, defaultMemoryPrefs, type BackupPrefs, type MemoryListQuery, type MemoryPrefs } from './memory-types.js'
 import { MeshPeers } from './peers.js'
 import { pairMesh, unpairMesh, type PairingInput } from './pair.js'
 import {
@@ -140,6 +142,11 @@ export class MeshService {
   private pendingLink?: { serverUrl: string; linkId: string; nonce: string; expiresAt: number; deviceName: string }
   /** Append-only bidirectional interconnect audit log (TD-7). Shared with MeshHost. */
   readonly auditLog: MeshAuditLog
+  /** Unified three-platform Super Memory engine & deterministic backup worker. */
+  readonly superMemory: SuperMemoryManager
+  /** Lightweight local mailbox prefs file so memory/backup work even before pairing. */
+  private localMemoryPrefs: MemoryPrefs
+  private localBackupPrefs: BackupPrefs
 
   constructor(
     private readonly config: ResolvedMeshConfig,
@@ -159,6 +166,171 @@ export class MeshService {
       self: true,
     }
     this.auditLog = new MeshAuditLog(config.stateDir, this.localNode.name)
+    this.localMemoryPrefs = { ...defaultMemoryPrefs(), ...(this.state?.prefs.memory ?? {}) }
+    this.localBackupPrefs = { ...defaultBackupPrefs(), ...(this.state?.prefs.backup ?? {}) }
+    this.superMemory = new SuperMemoryManager({
+      stateDir: config.stateDir,
+      selfNodeId: () => this.selfNodeId(),
+      selfDeviceName: () => this.selfDeviceName(),
+      nodes: () => this.nodes(),
+      memoryPrefs: () => this.memoryPrefs(),
+      backupPrefs: () => this.backupPrefs(),
+      backupTarget: (nodeId: string) => {
+        const peer = this.peers?.peer(nodeId)
+        if (!peer?.remote?.client || peer.status !== 'online') return undefined
+        return {
+          nodeId,
+          deviceName: peer.node.name,
+          client: peer.remote.client,
+        }
+      },
+      peerMemoryClient: (nodeId: string) => {
+        const peer = this.peers?.peer(nodeId)
+        if (!peer?.remote?.client || peer.status !== 'online') return undefined
+        return peer.remote.client
+      },
+      mailbox: () => this.buildMailboxTransport(),
+    })
+  }
+
+  selfNodeId(): string {
+    return this.state?.node?.nodeId ?? this.localNode.nodeId
+  }
+
+  selfDeviceName(): string {
+    return this.effectiveNodeName()
+  }
+
+  memoryPrefs(): MemoryPrefs {
+    return { ...defaultMemoryPrefs(), ...(this.state?.prefs.memory ?? this.localMemoryPrefs) }
+  }
+
+  updateMemoryPrefs(patch: Partial<MemoryPrefs>): MemoryPrefs {
+    const next: MemoryPrefs = {
+      ...this.memoryPrefs(),
+      ...(typeof patch.enabled === 'boolean' ? { enabled: patch.enabled } : {}),
+      ...(typeof patch.offlineMailboxEnabled === 'boolean' ? { offlineMailboxEnabled: patch.offlineMailboxEnabled } : {}),
+      ...(typeof patch.smartPeekEnabled === 'boolean' ? { smartPeekEnabled: patch.smartPeekEnabled } : {}),
+      ...(typeof patch.incognito === 'boolean' ? { incognito: patch.incognito } : {}),
+      ...(typeof patch.distillModel === 'string' ? { distillModel: patch.distillModel.trim() || undefined } : {}),
+    }
+    this.localMemoryPrefs = next
+    if (this.state) {
+      this.state.prefs.memory = next
+      saveState(this.config.stateDir, this.state)
+    }
+    if (patch.offlineMailboxEnabled === true) {
+      void this.superMemory.syncAll().catch(() => undefined)
+    }
+    return next
+  }
+
+  backupPrefs(): BackupPrefs {
+    const raw = this.state?.prefs.backup ?? this.localBackupPrefs
+    const defaultDir = join(this.config.receiveDir ?? join(homedir(), 'Downloads', 'DSH-Orb-Backups'), 'backups')
+    return {
+      ...defaultBackupPrefs(),
+      ...raw,
+      backupDir: typeof raw.backupDir === 'string' && raw.backupDir.trim() !== '' ? raw.backupDir : defaultDir,
+    }
+  }
+
+  updateBackupPrefs(patch: Partial<BackupPrefs>): BackupPrefs {
+    const cur = this.backupPrefs()
+    const next: BackupPrefs = {
+      ...cur,
+      ...(typeof patch.enabled === 'boolean' ? { enabled: patch.enabled } : {}),
+      ...(patch.targetNodeId === null || patch.targetNodeId === '' ? { targetNodeId: undefined } : typeof patch.targetNodeId === 'string' ? { targetNodeId: patch.targetNodeId.trim() } : {}),
+      ...(typeof patch.backupDir === 'string' && patch.backupDir.trim() !== '' && isPathInsideHome(patch.backupDir.trim()) ? { backupDir: patch.backupDir.trim() } : {}),
+      ...(typeof patch.maxFileBytes === 'number' && Number.isFinite(patch.maxFileBytes) && patch.maxFileBytes > 0 ? { maxFileBytes: Math.round(patch.maxFileBytes) } : {}),
+      ...(typeof patch.quotaBytes === 'number' && Number.isFinite(patch.quotaBytes) && patch.quotaBytes > 0 ? { quotaBytes: Math.round(patch.quotaBytes) } : {}),
+    }
+    this.localBackupPrefs = next
+    if (this.state) {
+      this.state.prefs.backup = next
+      saveState(this.config.stateDir, this.state)
+    }
+    return next
+  }
+
+  backupHostConfig(): BackupHostConfig {
+    const prefs = this.backupPrefs()
+    return {
+      enabled: true,
+      backupDir: prefs.backupDir ?? join(homedir(), 'Downloads', 'DSH-Orb-Backups'),
+      quotaBytes: prefs.quotaBytes,
+      maxFileBytes: prefs.maxFileBytes,
+    }
+  }
+
+  async backupStatus() {
+    const bridge = new BackupHostBridge({
+      stateDir: this.config.stateDir,
+      selfNodeId: () => this.selfNodeId(),
+      selfDeviceName: () => this.selfDeviceName(),
+      config: () => this.backupHostConfig(),
+    })
+    const local = await bridge.call('mesh.backup.stats', {}) as { usedBytes: number; fileCount: number }
+    bridge.closeAll()
+    return this.superMemory.backupStatus({ usedBytes: local.usedBytes, fileCount: local.fileCount })
+  }
+
+  memoryStatus() {
+    return this.superMemory.status()
+  }
+
+  memoryItems(query: MemoryListQuery = {}) {
+    return this.superMemory.list(query)
+  }
+
+  private buildMailboxTransport(): MailboxTransport | undefined {
+    const state = this.state
+    if (!state || !this.memoryPrefs().offlineMailboxEnabled) return undefined
+    const scoped = serverScopedDirectory(this.config.stateDir, state.serverUrl)
+    const clientDir = join(scoped, 'client')
+    const fetcher = createPinnedFetch(state.fingerprint)
+    const authHeaders = async (): Promise<Record<string, string>> => {
+      const idStore = new IdentityStore({ directory: clientDir, role: 'client' })
+      const identity = await idStore.loadOrCreate(this.effectiveNodeName())
+      const store = new ServerCredentialStore(clientDir)
+      const cred = await store.load(state.serverUrl, identity.deviceId)
+      if (!cred?.accessToken) throw new Error('MAILBOX_AUTH_MISSING')
+      return {
+        Authorization: `Bearer ${cred.accessToken}`,
+        'Content-Type': 'application/json',
+      }
+    }
+    return {
+      put: async input => {
+        const headers = await authHeaders()
+        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/put`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(input),
+        })
+        if (!res.ok) throw new Error(`MAILBOX_PUT_${res.status}`)
+        return await res.json() as { envelopeId: string; expiresAt: number }
+      },
+      pull: async () => {
+        const headers = await authHeaders()
+        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/pull`, {
+          method: 'GET',
+          headers,
+        })
+        if (!res.ok) return []
+        const data = await res.json() as { items?: Array<{ envelopeId: string; senderNodeId: string; ciphertextBase64: string; nonceBase64: string; keyId: string }> }
+        return Array.isArray(data.items) ? data.items : []
+      },
+      ack: async envelopeIds => {
+        const headers = await authHeaders()
+        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/ack`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ envelopeIds }),
+        })
+        return res.ok ? await res.json() : undefined
+      },
+    }
   }
 
   private defaultDeviceName(): string {
@@ -205,6 +377,7 @@ export class MeshService {
     this.taskIdleChecks.clear()
     await this.peers?.close()
     this.peers = undefined
+    this.superMemory.close()
     await this.host?.stop().catch(() => undefined)
   }
 
@@ -293,6 +466,7 @@ export class MeshService {
     this.localNode = { ...this.localNode, ...(result.state.node ?? {}), self: true }
     await this.peers?.close()
     this.peers = undefined
+    this.superMemory.close()
     await this.host?.stop().catch(() => undefined)
     this.startError = undefined
     try {
@@ -310,6 +484,7 @@ export class MeshService {
     this.clearClientRetry()
     await this.peers?.close()
     this.peers = undefined
+    this.superMemory.close()
     await this.host?.stop().catch(() => undefined)
     await unpairMesh(this.config)
     this.state = undefined
@@ -537,15 +712,36 @@ export class MeshService {
    * CAPABILITY_NOT_SUPPORTED so the tool can suggest upgrading or falling back
    * to device_agent (TD-1).
    */
-  async fsCall<T = unknown>(nodeId: string, method: FsMethod, params: unknown, signal?: AbortSignal): Promise<T> {
+  async fsCall<T = unknown>(
+    nodeId: string,
+    method: FsMethod,
+    params: unknown,
+    signal?: AbortSignal,
+    binaryPayload?: Uint8Array,
+  ): Promise<T> {
     const client = await this.secureClientFor(nodeId, DIRECT_FS_CAPABILITY)
-    return await client.rpc(method, params, signal) as T
+    return await client.rpc(
+      method,
+      params,
+      signal,
+      binaryPayload !== undefined ? { binaryPayload } : undefined,
+    ) as T
   }
 
   /** Issue one `mesh.exec.run` RPC. */
   async execCall<T = unknown>(nodeId: string, params: unknown, signal?: AbortSignal): Promise<T> {
     const client = await this.secureClientFor(nodeId, DIRECT_EXEC_CAPABILITY)
     return await client.rpc(EXEC_METHOD, params, signal) as T
+  }
+
+  /** Best-effort capability check used to opt into fast parallel binary FS paths. */
+  async peerHasCapability(nodeId: string, capability: string): Promise<boolean> {
+    try {
+      const capabilities = await this.peerCapabilitiesFor(nodeId)
+      return capabilities.has(capability)
+    } catch {
+      return false
+    }
   }
 
   /** In-process Host bridges for `device: "local"` (no secure RPC needed). */
@@ -563,7 +759,7 @@ export class MeshService {
     return stats?.mode ?? undefined
   }
 
-  async localFsCall<T = unknown>(method: FsMethod, params: unknown): Promise<T> {
+  async localFsCall<T = unknown>(method: FsMethod, params: unknown, binaryPayload?: Uint8Array): Promise<T> {
     this.localFs ??= new RemoteFsBridge({
       stateDir: this.config.stateDir,
       platform: this.config.platform,
@@ -577,7 +773,7 @@ export class MeshService {
         durationMs: entry.durationMs,
       }),
     })
-    return await this.localFs.call(method, params) as T
+    return await this.localFs.call(method, params, binaryPayload) as T
   }
 
   async localExecCall<T = unknown>(params: unknown): Promise<T> {
@@ -598,18 +794,11 @@ export class MeshService {
   /** Cached `harness.transport.describe` capability sets, keyed by nodeId. */
   private readonly capabilityCache = new Map<string, Promise<Set<string>>>()
 
-  /** Resolve the raw Noise client for a peer, enforcing online + capability. */
-  private async secureClientFor(nodeId: string, capability: string): Promise<{
-    rpc: (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
-  }> {
+  private async peerCapabilitiesFor(nodeId: string): Promise<Set<string>> {
     const peer = this.peers?.peer(nodeId)
-    if (peer === undefined || peer.status !== 'online') {
-      throw new MeshError('offline', 'The target device is offline.', 503)
-    }
+    if (peer === undefined || peer.status !== 'online') return new Set<string>()
     const client = peer.remote?.client
-    if (client === undefined) {
-      throw new MeshError('offline', 'The target device has no active secure connection.', 503)
-    }
+    if (client === undefined) return new Set<string>()
     const rpc = client.rpc.bind(client) as (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
     let probe = this.capabilityCache.get(nodeId)
     if (probe === undefined) {
@@ -620,14 +809,33 @@ export class MeshService {
             ? description.capabilities.filter((value): value is string => typeof value === 'string')
             : [])
         } catch {
-          // An old peer: let the actual fs/exec RPC produce METHOD_NOT_FOUND and
-          // translate it to CAPABILITY_NOT_SUPPORTED at the tool boundary.
           return new Set<string>()
         }
       })()
       this.capabilityCache.set(nodeId, probe)
     }
-    const capabilities = await probe
+    return await probe
+  }
+
+  /** Resolve the raw Noise client for a peer, enforcing online + capability. */
+  private async secureClientFor(nodeId: string, capability: string): Promise<{
+    rpc: (method: string, params: unknown, signal?: AbortSignal, options?: { timeoutMs?: number; binaryPayload?: Uint8Array } | number) => Promise<unknown>
+  }> {
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('offline', 'The target device has no active secure connection.', 503)
+    }
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number; binaryPayload?: Uint8Array } | number,
+    ) => Promise<unknown>
+    const capabilities = await this.peerCapabilitiesFor(nodeId)
     if (capabilities.size > 0 && !capabilities.has(capability)) {
       throw new MeshError('capability_not_supported', 'The target device does not support this direct-access capability; upgrade its plugin.', 502)
     }
@@ -1452,11 +1660,13 @@ export class MeshService {
         createPinnedAdaptiveWebSocket(state.fingerprint),
         state.node?.nodeId,
         state.node?.hostDeviceId,
+        nodeId => { void this.superMemory.syncWithPeer(nodeId).catch(() => undefined) },
       )
       await peers.start()
       this.peers = peers
       this.startError = undefined
       this.clearClientRetry()
+      void this.superMemory.syncAll().catch(() => undefined)
     } catch (error) {
       this.startError = error instanceof Error ? error.message : 'client startup failed'
       console.error(`[mesh] client start failed: ${this.startError}`)

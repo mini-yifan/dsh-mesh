@@ -244,23 +244,99 @@ describe('remote-direct-tools (TD-2/TD-7)', () => {
     }))
   })
 
-  it('applies the 50 MiB relay limit to an A←B pull over relay (P1-2)', async () => {
+  it('applies the 100 MiB relay limit to an A←B pull over relay (aligned with backup)', async () => {
     const { tools, mesh } = harness('allowed-once', 'Relay')
-    // The source stat reports a 60 MiB file; the pull writes locally, so only
-    // the initiator can enforce the relay ceiling.
-    mesh.fsCall.mockImplementation(async (_id: string, method: string, params: any) => {
-      if (method === 'mesh.fs.stat') return { exists: true, size: 60 * 1024 * 1024, mtimeMs: 0, isImage: false }
+    // 105 MiB exceeds the 100 MiB relay ceiling and must fail closed.
+    mesh.fsCall.mockImplementation(async (_id: string, method: string) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 105 * 1024 * 1024, mtimeMs: 0, isImage: false }
       return {}
     })
-    const result = await tools.get('remote_fs_copy').execute(
+    const tooBig = await tools.get('remote_fs_copy').execute(
       {
         from_device: '随身手机', from_path: '/sdcard/big.bin',
         to_device: 'local', to_path: '/Users/x/Desktop/big.bin',
-        purpose: '拉取大文件',
+        purpose: '拉取超大文件',
       }, exec,
     )
-    expect(result).toMatchObject({ ok: false, reason: 'FILE_TOO_LARGE' })
+    expect(tooBig).toMatchObject({ ok: false, reason: 'FILE_TOO_LARGE' })
     expect(mesh.localFsCall).not.toHaveBeenCalledWith('mesh.fs.writeOpen', expect.anything())
+
+    // 71 MiB is allowed under the aligned 100 MiB relay ceiling.
+    mesh.fsCall.mockImplementation(async (_id: string, method: string) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 71 * 1024 * 1024, mtimeMs: 0, isImage: false }
+      if (method === 'mesh.fs.readChunk') return { version: 'v1', size: 71 * 1024 * 1024, offset: 0, dataBase64: '', eof: true }
+      return {}
+    })
+    const ok71 = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/71mb.bin',
+        to_device: 'local', to_path: '/Users/x/Desktop/71mb.bin',
+        purpose: '拉取 71 MB 文件',
+      }, exec,
+    )
+    expect(ok71).toMatchObject({ ok: true })
+  })
+
+  it('uses parallel binary gzip fast path when destination advertises mesh.fs.fast.v1', async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'mesh-fast-copy-'))
+    try {
+      const src = join(dir, 'notes.txt')
+      const content = Buffer.from('fast transfer content '.repeat(40_000)) // ~880 KiB -> 2 chunks at 512 KiB
+      writeFileSync(src, content)
+      const { tools, mesh } = harness('allowed-once', 'LAN')
+      const sentChunks: Array<{ offset: number; compressed?: string; hasBinary: boolean }> = []
+      let openSha = ''
+      let dedupNext = false
+      ;(mesh as any).peerHasCapability = vi.fn(async (_id: string, cap: string) => cap === 'mesh.fs.fast.v1')
+      mesh.localFsCall.mockImplementation(async (method: string) => {
+        if (method === 'mesh.fs.stat') return { exists: true, size: content.length, mtimeMs: 1, isImage: false }
+        return {}
+      })
+      mesh.fsCall.mockImplementation(async (_id: string, method: string, params: any, _sig: any, binary?: Uint8Array) => {
+        if (method === 'mesh.fs.stat') return { exists: dedupNext, size: content.length, mtimeMs: 1, isImage: false }
+        if (method === 'mesh.fs.writeOpen') {
+          openSha = params.sha256
+          return dedupNext
+            ? { uploadId: '', resolvedPath: params.path, existed: true, alreadySynced: true }
+            : { uploadId: 'u-fast', resolvedPath: params.path, existed: false }
+        }
+        if (method === 'mesh.fs.writeChunk') {
+          sentChunks.push({ offset: params.offset, compressed: params.compressed, hasBinary: binary instanceof Uint8Array })
+          return { receivedBytes: params.uncompressedBytes ?? 0 }
+        }
+        if (method === 'mesh.fs.writeCommit') return { path: '/x', bytes: content.length, mtimeMs: 1, overwritten: false }
+        return {}
+      })
+      const first = await tools.get('remote_fs_copy').execute(
+        {
+          from_device: 'local', from_path: src,
+          to_device: '随身手机', to_path: '/sdcard/notes.txt',
+          purpose: '高速传输测试',
+        }, exec,
+      )
+      expect(first).toMatchObject({ ok: true, bytes: content.length })
+      expect(openSha).toMatch(/^[0-9a-f]{64}$/)
+      expect(sentChunks).toHaveLength(2)
+      expect(sentChunks.every(c => c.hasBinary && c.compressed === 'gzip')).toBe(true)
+
+      // Instant dedup: second overwrite sends 0 chunks.
+      sentChunks.length = 0
+      dedupNext = true
+      const second = await tools.get('remote_fs_copy').execute(
+        {
+          from_device: 'local', from_path: src,
+          to_device: '随身手机', to_path: '/sdcard/notes.txt',
+          overwrite: true, purpose: '秒传测试',
+        }, exec,
+      )
+      expect(second).toMatchObject({ ok: true, bytes: content.length })
+      expect(sentChunks).toHaveLength(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('refuses to overwrite without overwrite:true before showing a card (P1-1)', async () => {

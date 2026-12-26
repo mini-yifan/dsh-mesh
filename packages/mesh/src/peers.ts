@@ -61,6 +61,7 @@ export class MeshPeers {
     private readonly createWebSocket: (url: string) => WebSocket,
     private readonly selfNodeId?: string,
     private readonly selfHostDeviceId?: string,
+    private readonly onPeerOnline?: (nodeId: string) => void,
   ) {}
 
   async start(): Promise<void> {
@@ -178,6 +179,7 @@ export class MeshPeers {
       entry.gateway = new RemoteTypertGateway(remote.client)
       entry.status = 'online'
       entry.node = { ...entry.node, online: true }
+      this.onPeerOnline?.(entry.node.nodeId)
       remote.client.onClose(() => {
         if (entry.remote !== remote || this.closed) return
         entry.status = 'offline'

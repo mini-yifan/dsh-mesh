@@ -10,7 +10,7 @@ export const inject = ['tools']
 
 export const MESH_RETURN_FILES = 'mesh_return_files'
 
-const MAX_FILE_BYTES = 50 * 1024 * 1024
+const MAX_FILE_BYTES = 100 * 1024 * 1024
 
 const DESCRIPTION = 'Stage local files for the device that started this background task. '
   + 'Call it before your final answer with every file the caller should receive. '

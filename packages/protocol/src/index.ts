@@ -557,6 +557,12 @@ export interface RemoteMessage<TPayload = unknown> {
   type: MessageType
   timestamp: number
   payload: TPayload
+  /**
+   * Optional raw binary payload carried alongside the JSON envelope via `"DSHB"`
+   * framing, avoiding Base64's +33% size and CPU overhead on large file transfers.
+   * Never serialized inside JSON; stripped before JSON.stringify.
+   */
+  binaryPayload?: Uint8Array
 }
 
 export interface RpcRequestPayload<TParams = unknown> {
@@ -1285,8 +1291,11 @@ export function createRpcRequest<TParams>(
 export function createRpcResponse<TResult>(
   requestId: string,
   result: TResult,
+  binaryPayload?: Uint8Array,
 ): RemoteMessage<RpcResponsePayload<TResult>> {
-  return createMessage('rpc.response', { requestId, result })
+  const message = createMessage('rpc.response', { requestId, result })
+  if (binaryPayload !== undefined) message.binaryPayload = binaryPayload
+  return message
 }
 
 export function createRpcError(
@@ -1358,11 +1367,45 @@ export function decodeRelayDataFrame(
   }
 }
 
+const BINARY_MESSAGE_MAGIC = new Uint8Array([0x44, 0x53, 0x48, 0x42]) // DSHB
+const BINARY_MESSAGE_HEADER_BYTES = 8
+
+function isBinaryMessage(data: Uint8Array): boolean {
+  return data.byteLength >= BINARY_MESSAGE_HEADER_BYTES
+    && data[0] === BINARY_MESSAGE_MAGIC[0]
+    && data[1] === BINARY_MESSAGE_MAGIC[1]
+    && data[2] === BINARY_MESSAGE_MAGIC[2]
+    && data[3] === BINARY_MESSAGE_MAGIC[3]
+}
+
 export function encodeMessage(message: RemoteMessage): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(message))
+  const { binaryPayload, ...envelope } = message
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(envelope))
+  if (binaryPayload === undefined) return jsonBytes
+  if (jsonBytes.byteLength + BINARY_MESSAGE_HEADER_BYTES + binaryPayload.byteLength > MAX_SECURE_MESSAGE_BYTES) {
+    throw new Error('Binary remote message exceeds the secure reassembly limit.')
+  }
+  const framed = new Uint8Array(BINARY_MESSAGE_HEADER_BYTES + jsonBytes.byteLength + binaryPayload.byteLength)
+  framed.set(BINARY_MESSAGE_MAGIC, 0)
+  new DataView(framed.buffer).setUint32(4, jsonBytes.byteLength, false)
+  framed.set(jsonBytes, BINARY_MESSAGE_HEADER_BYTES)
+  framed.set(binaryPayload, BINARY_MESSAGE_HEADER_BYTES + jsonBytes.byteLength)
+  return framed
 }
 
 export function decodeMessage(data: Uint8Array | string): RemoteMessage {
+  if (typeof data !== 'string' && isBinaryMessage(data)) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+    const headerLength = view.getUint32(4, false)
+    const payloadStart = BINARY_MESSAGE_HEADER_BYTES + headerLength
+    if (headerLength === 0 || payloadStart > data.byteLength) {
+      throw new Error('Binary remote message header is invalid.')
+    }
+    const headerBytes = data.subarray(BINARY_MESSAGE_HEADER_BYTES, payloadStart)
+    const message = parseRemoteMessage(parseWireJson(headerBytes))
+    const binaryPayload = data.slice(payloadStart)
+    return { ...message, binaryPayload }
+  }
   return parseRemoteMessage(parseWireJson(data))
 }
 

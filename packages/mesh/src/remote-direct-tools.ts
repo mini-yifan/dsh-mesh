@@ -10,10 +10,13 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import {
-  DIRECT_FILE_MAX_BYTES, FS_CHUNK_BYTES, IMAGE_READ_MAX_BYTES, RELAY_FILE_MAX_BYTES,
-  DATA_BOUNDARY_PREFIX, assertNotSensitiveCommand, type FsMethod,
+  DIRECT_FILE_MAX_BYTES, DIRECT_FS_FAST_CAPABILITY, FS_CHUNK_BYTES,
+  FS_FAST_CHUNK_MAX_BYTES, FS_RELAY_FAST_CHUNK_BYTES, IMAGE_READ_MAX_BYTES,
+  RELAY_FILE_MAX_BYTES, DATA_BOUNDARY_PREFIX, assertNotSensitiveCommand,
+  readFileSlice, sha256File, smartCompress, type FsMethod,
 } from 'ds-harness-remote/internal'
 import { classifyCommand, redactCommand } from './command-policy.js'
 import type { MeshAuditInput, MeshAuditEntry } from './audit-log.js'
@@ -212,18 +215,55 @@ export function apply(ctx: Context): void {
     }
   }
 
-  const localFs = async (method: FsMethod, params: unknown): Promise<unknown> => {
+  const callFs = (
+    node: MeshNode, method: FsMethod, params: unknown, signal?: AbortSignal, binaryPayload?: Uint8Array,
+  ): Promise<unknown> =>
+    node.self === true
+      ? localFs(method, params, binaryPayload)
+      : (binaryPayload !== undefined
+          ? mesh!.fsCall(node.nodeId, method, params, signal, binaryPayload)
+          : mesh!.fsCall(node.nodeId, method, params, signal))
+
+  const localFs = async (method: FsMethod, params: unknown, binaryPayload?: Uint8Array): Promise<unknown> => {
     // Local calls go through the same Host bridges via a dedicated local RPC
     // helper exposed by MeshService; on a single-device setup the tool still
     // answers with the same structured result.
-    return await mesh!.localFsCall(method, params)
+    return binaryPayload !== undefined
+      ? await mesh!.localFsCall(method, params, binaryPayload)
+      : await mesh!.localFsCall(method, params)
   }
-
-  const callFs = (node: MeshNode, method: FsMethod, params: unknown, signal?: AbortSignal): Promise<unknown> =>
-    node.self === true ? localFs(method, params) : mesh!.fsCall(node.nodeId, method, params, signal)
 
   const callExec = (node: MeshNode, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     node.self === true ? mesh!.localExecCall(params) : mesh!.execCall(node.nodeId, params, signal)
+
+  const isFastPeer = async (node: MeshNode): Promise<boolean> => {
+    if (node.self === true) return true
+    if (typeof (mesh as { peerHasCapability?: unknown }).peerHasCapability !== 'function') return false
+    return await (mesh as { peerHasCapability: (id: string, cap: string) => Promise<boolean> })
+      .peerHasCapability(node.nodeId, DIRECT_FS_FAST_CAPABILITY)
+  }
+
+  /** Run async tasks with a bounded sliding window (leaving headroom for live RPCs). */
+  const runWindow = async <T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>): Promise<void> => {
+    let next = 0
+    let firstError: unknown
+    const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      for (;;) {
+        if (firstError !== undefined) return
+        const idx = next
+        next += 1
+        if (idx >= items.length) return
+        try {
+          await worker(items[idx]!)
+        } catch (error) {
+          firstError ??= error
+          return
+        }
+      }
+    })
+    await Promise.all(workers)
+    if (firstError !== undefined) throw firstError
+  }
 
   /** Read one file from a device in 128 KiB chunks into a Buffer. */
   const readAllBytes = async (
@@ -296,42 +336,149 @@ export function apply(ctx: Context): void {
    * Stream B → C without buffering the whole file on the initiator (TD-4).
    *
    * `limit` is resolved by the caller from every leg's transport mode: a
-   * relayed hop caps at 50 MiB, a verified direct hop at 500 MiB. Checking
-   * only the destination writeOpen would let an `A ← B` pull over relay
-   * through at the direct-path limit.
+   * relayed hop caps at 100 MiB (matching backup), a verified direct hop at
+   * 500 MiB. When the destination supports `mesh.fs.fast.v1`, uses a bounded
+   * sliding window of 4 parallel binary (`"DSHB"`) + smart-gzip chunks with
+   * SHA-256 instant dedup & commit verification; otherwise falls back to the
+   * legacy sequential 128 KiB Base64 loop.
    */
   const pump = async (
     from: MeshNode, fromPath: string, to: MeshNode, toPath: string,
-    purpose: string, overwrite: boolean, limit: number, signal?: AbortSignal,
+    purpose: string, overwrite: boolean, limit: number, direct: boolean, signal?: AbortSignal,
   ): Promise<number> => {
     const stat = await statOrThrow(from, fromPath, purpose, signal)
     if (!stat.exists) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' })
     if (stat.size > limit) throw Object.assign(new Error('FILE_TOO_LARGE'), { code: 'FILE_TOO_LARGE' })
-    const opened = await callFs(to, 'mesh.fs.writeOpen', {
-      path: toPath, totalBytes: stat.size, overwrite, createParents: true, audit: { purpose },
-    }, signal) as { uploadId: string }
-    try {
-      let offset = 0
-      let version: string | undefined
-      while (offset < stat.size) {
-        const chunk = await callFs(from, 'mesh.fs.readChunk', {
-          path: fromPath, offset, length: FS_CHUNK_BYTES,
-          ...(version === undefined ? {} : { expectedVersion: version }),
-          audit: { purpose },
-        }, signal) as { version: string; dataBase64: string; eof: boolean }
-        version = chunk.version
-        if (chunk.dataBase64 !== '') {
-          await callFs(to, 'mesh.fs.writeChunk', {
-            uploadId: opened.uploadId, offset, dataBase64: chunk.dataBase64,
-          }, signal)
+
+    const [fromFast, toFast] = await Promise.all([isFastPeer(from), isFastPeer(to)])
+    if (!toFast) {
+      const opened = await callFs(to, 'mesh.fs.writeOpen', {
+        path: toPath, totalBytes: stat.size, overwrite, createParents: true, audit: { purpose },
+      }, signal) as { uploadId: string }
+      try {
+        let offset = 0
+        let version: string | undefined
+        while (offset < stat.size) {
+          const chunk = await callFs(from, 'mesh.fs.readChunk', {
+            path: fromPath, offset, length: FS_CHUNK_BYTES,
+            ...(version === undefined ? {} : { expectedVersion: version }),
+            audit: { purpose },
+          }, signal) as { version: string; dataBase64: string; eof: boolean }
+          version = chunk.version
+          if (chunk.dataBase64 !== '') {
+            await callFs(to, 'mesh.fs.writeChunk', {
+              uploadId: opened.uploadId, offset, dataBase64: chunk.dataBase64,
+            }, signal)
+          }
+          const bytes = Buffer.from(chunk.dataBase64, 'base64').length
+          if (bytes === 0) break
+          offset += bytes
+          if (chunk.eof) break
         }
-        const bytes = Buffer.from(chunk.dataBase64, 'base64').length
-        if (bytes === 0) break
-        offset += bytes
-        if (chunk.eof) break
+        await callFs(to, 'mesh.fs.writeCommit', { uploadId: opened.uploadId }, signal)
+        return offset
+      } catch (error) {
+        await callFs(to, 'mesh.fs.writeAbort', { uploadId: opened.uploadId }, signal).catch(() => undefined)
+        throw error
       }
-      await callFs(to, 'mesh.fs.writeCommit', { uploadId: opened.uploadId }, signal)
-      return offset
+    }
+
+    const useLocalFile = from.self === true && existsSync(fromPath)
+    const sourceSha256 = useLocalFile ? sha256File(fromPath).sha256 : undefined
+    const opened = await callFs(to, 'mesh.fs.writeOpen', {
+      path: toPath, totalBytes: stat.size, overwrite, createParents: true,
+      ...(sourceSha256 === undefined ? {} : { sha256: sourceSha256 }),
+      audit: { purpose },
+    }, signal) as { uploadId: string; alreadySynced?: boolean }
+    if (opened.alreadySynced === true) return stat.size
+
+    const chunkSize = fromFast
+      ? (direct ? FS_FAST_CHUNK_MAX_BYTES : FS_RELAY_FAST_CHUNK_BYTES)
+      : FS_CHUNK_BYTES
+    const MAX_WINDOW = 4
+    try {
+      if (stat.size === 0) {
+        await callFs(to, 'mesh.fs.writeCommit', {
+          uploadId: opened.uploadId,
+          ...(sourceSha256 === undefined ? {} : { expectedSha256: sourceSha256 }),
+        }, signal)
+        return 0
+      }
+
+      if (useLocalFile) {
+        const tasks: Array<{ offset: number; length: number }> = []
+        for (let offset = 0; offset < stat.size; offset += chunkSize) {
+          tasks.push({ offset, length: Math.min(chunkSize, stat.size - offset) })
+        }
+        const fileName = basename(fromPath)
+        await runWindow(tasks, MAX_WINDOW, async task => {
+          signal?.throwIfAborted()
+          const raw = readFileSlice(fromPath, task.offset, task.length)
+          const comp = smartCompress(raw, fileName)
+          await callFs(
+            to,
+            'mesh.fs.writeChunk',
+            {
+              uploadId: opened.uploadId,
+              offset: task.offset,
+              compressed: comp.compressed ? 'gzip' : 'none',
+              uncompressedBytes: raw.length,
+            },
+            signal,
+            new Uint8Array(comp.payload),
+          )
+        })
+      } else {
+        const readAndWrite = async (offset: number, length: number, expectedVersion?: string) => {
+          signal?.throwIfAborted()
+          const chunk = await callFs(from, 'mesh.fs.readChunk', {
+            path: fromPath, offset, length,
+            ...(expectedVersion === undefined ? {} : { expectedVersion }),
+            ...(fromFast ? { compress: true, binary: true } : {}),
+            audit: { purpose },
+          }, signal) as {
+            version: string
+            dataBase64?: string
+            binaryPayload?: Uint8Array
+            compressed?: 'none' | 'gzip'
+            uncompressedBytes?: number
+          }
+          const wire = chunk.binaryPayload instanceof Uint8Array
+            ? chunk.binaryPayload
+            : new Uint8Array(Buffer.from(chunk.dataBase64 ?? '', 'base64'))
+          await callFs(
+            to,
+            'mesh.fs.writeChunk',
+            {
+              uploadId: opened.uploadId,
+              offset,
+              ...(chunk.compressed ? { compressed: chunk.compressed } : {}),
+              ...(chunk.uncompressedBytes !== undefined ? { uncompressedBytes: chunk.uncompressedBytes } : {}),
+            },
+            signal,
+            wire,
+          )
+          return chunk.version
+        }
+        // Fetch chunk 0 first to lock expectedVersion for concurrent range reads.
+        const firstLen = Math.min(chunkSize, stat.size)
+        const version = await readAndWrite(0, firstLen)
+        const rest: Array<{ offset: number; length: number }> = []
+        for (let offset = firstLen; offset < stat.size; offset += chunkSize) {
+          rest.push({ offset, length: Math.min(chunkSize, stat.size - offset) })
+        }
+        if (rest.length > 0) {
+          await runWindow(rest, MAX_WINDOW, async task => {
+            await readAndWrite(task.offset, task.length, version)
+          })
+        }
+      }
+
+      await callFs(to, 'mesh.fs.writeCommit', {
+        uploadId: opened.uploadId,
+        ...(sourceSha256 === undefined ? {} : { expectedSha256: sourceSha256 }),
+      }, signal)
+      return stat.size
     } catch (error) {
       await callFs(to, 'mesh.fs.writeAbort', { uploadId: opened.uploadId }, signal).catch(() => undefined)
       throw error
@@ -678,9 +825,9 @@ export function apply(ctx: Context): void {
       if (!probe.ok) return { ok: false, reason: probe.reason }
       const stat = probe.value
       if (stat.exists && !overwrite) return { ok: false, reason: 'ALREADY_EXISTS' }
-      // A relayed hop caps at 50 MiB; only a verified direct path may use the
-      // 500 MiB budget. Every non-local leg is checked, since an A←B pull
-      // writes locally and never consults a remote writeOpen limit.
+      // A relayed hop caps at 100 MiB (matching backup); only a verified direct
+      // path may use the 500 MiB budget. Every non-local leg is checked, since
+      // an A←B pull writes locally and never consults a remote writeOpen limit.
       const remoteLegs = [from, to].filter(node => node.self !== true)
       const direct = remoteLegs.length > 0
         && remoteLegs.every(node => {
@@ -707,7 +854,7 @@ export function apply(ctx: Context): void {
       // Attribute the outbound row to the remote leg the initiator actually
       // touched. For an A←B pull that is the source, not localhost.
       const result = await withAudit(auditNode, purpose, 'fs_transfer', 'copy', `${from.name}:${fromPath} → ${to.name}:${toPath}`, approvalValue, async () => {
-        const bytes = await pump(from, fromPath, to, toPath, purpose, overwrite, limit, exec.signal)
+        const bytes = await pump(from, fromPath, to, toPath, purpose, overwrite, limit, direct, exec.signal)
         return { bytes }
       })
       if (!result.ok) return { ok: false, reason: result.reason }

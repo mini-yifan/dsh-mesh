@@ -209,6 +209,69 @@ export function registerMeshRoutes(
           return
         }
         if (method === 'DELETE' && path === '/audit') { json(res, 200, service.auditClear()); return }
+        if (method === 'GET' && path === '/memory/status') { json(res, 200, service.memoryStatus()); return }
+        if (method === 'GET' && path === '/memory/prefs') { json(res, 200, service.memoryPrefs()); return }
+        if (method === 'PUT' && path === '/memory/prefs') { json(res, 200, service.updateMemoryPrefs(record(await body(req)) as never)); return }
+        if (method === 'POST' && path === '/memory/incognito') {
+          const input = record(await body(req))
+          const enabled = input.enabled === true
+          if (typeof input.sessionId === 'string' && input.sessionId.trim() !== '') {
+            service.superMemory.setSessionIncognito(enabled, input.sessionId.trim())
+          } else {
+            service.updateMemoryPrefs({ incognito: enabled })
+          }
+          json(res, 200, service.memoryStatus()); return
+        }
+        if (method === 'GET' && path === '/memory/items') {
+          const q = url.searchParams.get('q') ?? undefined
+          const rawKind = url.searchParams.get('kind') ?? 'all'
+          const kind = rawKind === 'episode' || rawKind === 'fact' ? rawKind : 'all'
+          const nodeId = url.searchParams.get('nodeId') ?? undefined
+          const limit = Number(url.searchParams.get('limit') ?? 80)
+          json(res, 200, { items: service.memoryItems({ q, kind, nodeId, ...(Number.isFinite(limit) ? { limit } : {}) }) }); return
+        }
+        if (method === 'POST' && path === '/memory/items') {
+          const input = record(await body(req))
+          const content = String(input.content ?? '').trim()
+          if (content === '') throw new MeshError('invalid_message', 'content is required.', 400)
+          const rawCat = String(input.category ?? 'note')
+          const category = rawCat === 'preference' || rawCat === 'project' || rawCat === 'profile' ? rawCat : 'note'
+          json(res, 201, service.superMemory.addManualFact(content, category)); return
+        }
+        const memItemMatch = /^\/memory\/items\/(episode|fact)\/([^/]+)$/.exec(path)
+        if (memItemMatch !== null) {
+          const kind = memItemMatch[1] as 'episode' | 'fact'
+          const id = decodeURIComponent(memItemMatch[2]!)
+          if (method === 'PUT') {
+            const input = record(await body(req))
+            const updated = service.superMemory.updateItem(kind, id, input as never)
+            if (!updated) throw new MeshError('not_found', 'Memory item not found.', 404)
+            json(res, 200, updated); return
+          }
+          if (method === 'DELETE') {
+            const deleteBackup = url.searchParams.get('deleteBackup') === 'true'
+            json(res, 200, await service.superMemory.forget(kind, id, deleteBackup)); return
+          }
+        }
+        if (method === 'POST' && path === '/memory/sync') {
+          json(res, 200, await service.superMemory.syncAll()); return
+        }
+        if (method === 'GET' && path === '/backup/status') {
+          json(res, 200, await service.backupStatus()); return
+        }
+        if (method === 'PUT' && path === '/backup/prefs') {
+          json(res, 200, service.updateBackupPrefs(record(await body(req)) as never)); return
+        }
+        if (method === 'POST' && path === '/backup/files') {
+          const input = record(await body(req))
+          const paths = Array.isArray(input.paths) ? input.paths.filter((p): p is string => typeof p === 'string') : []
+          if (paths.length === 0) throw new MeshError('invalid_message', 'paths is required.', 400)
+          json(res, 200, await service.superMemory.backupExplicitFiles(paths, {
+            note: typeof input.note === 'string' ? input.note : undefined,
+            sessionId: typeof input.sessionId === 'string' ? input.sessionId : undefined,
+            confirmLarge: input.confirmLarge === true,
+          })); return
+        }
         if (method === 'POST' && path === '/dev/computer-use') {
           const input = record(await body(req))
           json(res, 200, await service.createLocalComputerUseSession(

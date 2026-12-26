@@ -19,6 +19,7 @@ export default defineConfig({
     'device-agent': 'src/device-agent.ts',
     'return-files': 'src/return-files.ts',
     'remote-direct-tools': 'src/remote-direct-tools.ts',
+    'memory-tools': 'src/memory-tools.ts',
   },
   format: ['esm'],
   platform: 'node',
