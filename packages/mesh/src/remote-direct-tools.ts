@@ -4,9 +4,12 @@
  * These tools run on the initiator's floating-orb Agent. They never wake a
  * background Agent on the target device, so only the initiating conversation
  * spends LLM tokens. Read-only calls are silent; writes/overwrites/deletes and
- * any non-whitelisted command go through `ctx.approval.request` first (fail
- * closed when no responder is attached). Every call has a mandatory `purpose`
- * and writes an outbound audit entry; the target Host writes the inbound one.
+ * any non-whitelisted command auto-allow when the session runs in the
+ * `danger-full-access` permission preset, and otherwise go through
+ * `ctx.approval.request` first (fail closed when no responder is attached).
+ * Every call still enforces sensitive-path denials, requires a mandatory
+ * `purpose`, and writes an outbound audit entry; the target Host writes the
+ * inbound one.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -42,8 +45,27 @@ interface ApprovalParams {
   displayReason: { 'zh-CN': string; en: string }
 }
 
+interface SessionEventLike {
+  type?: string
+  data?: unknown
+}
+
+interface SessionLike {
+  seq?: number
+  eventAt?(seq: number): SessionEventLike | undefined
+}
+
+interface AgentLike {
+  id?: string
+  session?: unknown
+}
+
+interface PermissionPresetServiceLike {
+  current?(session: unknown): string
+}
+
 interface ToolRunLike {
-  agent?: unknown
+  agent?: AgentLike
   callId?: string
   signal?: AbortSignal
 }
@@ -93,6 +115,7 @@ function dataHeader(deviceName: string): string {
 export function apply(ctx: Context): void {
   const mesh = ctx.get('mesh', false) as MeshService | undefined
   const approval = ctx.get('approval', false) as ApprovalServiceLike | undefined
+  const permissionPresets = ctx.get('permissionPresets', false) as PermissionPresetServiceLike | undefined
   const attachments = ctx.get('attachments', false) as AttachmentStoreLike | undefined
 
   const nodeFor = (device: string): { node: MeshNode; local: boolean } => {
@@ -165,10 +188,55 @@ export function apply(ctx: Context): void {
     }
   }
 
-  /** Ask the user; only 'allowed-once' proceeds (TD-2 fail-closed). */
+  /**
+   * Whether the calling session runs under `danger-full-access`.
+   *
+   * DSH's `danger-full-access` preset sets `approval/policy: "never"`, which
+   * makes `dsh-user-approval` reject every prompt in 0 ms rather than allowing
+   * it. Prefer `permissionPresets.current(session)` when mounted; otherwise
+   * inspect `sandbox/mode` (and `permission/preset` as tie-breaker) directly
+   * and NEVER trust `approval/policy: "never"` alone (so read-only unattended
+   * sessions stay fail-closed).
+   */
+  const isDangerFullAccess = (exec: ToolRunLike): boolean => {
+    const session = exec.agent?.session as SessionLike | undefined
+    if (session === undefined || session === null) return false
+    if (typeof permissionPresets?.current === 'function') {
+      try {
+        return permissionPresets.current(session) === 'danger-full-access'
+      } catch {
+        // Fall through to durable session event scan if projection lookup fails.
+      }
+    }
+    if (typeof session.seq === 'number' && typeof session.eventAt === 'function') {
+      let latestSandbox: string | undefined
+      let latestPreset: string | undefined
+      for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+        const event = session.eventAt(seq)
+        const data = event?.data as Record<string, unknown> | undefined
+        if (latestSandbox === undefined && event?.type === 'sandbox/mode' && typeof data?.mode === 'string') {
+          latestSandbox = data.mode
+        } else if (latestPreset === undefined && event?.type === 'permission/preset' && typeof data?.preset === 'string') {
+          latestPreset = data.preset
+        }
+        if (latestSandbox !== undefined && latestPreset !== undefined) break
+      }
+      return latestSandbox !== undefined ? latestSandbox === 'danger-full-access' : latestPreset === 'danger-full-access'
+    }
+    return false
+  }
+
+  /**
+   * Auto-allow in `danger-full-access` (keeping audit logs and sensitive-path
+   * checks intact); otherwise ask the user and allow only `'allowed-once'`
+   * (TD-2 fail-closed).
+   */
   const askApproval = async (
     toolName: string, params: ApprovalParams, exec: ToolRunLike,
   ): Promise<{ allowed: boolean; outcome: ApprovalOutcome }> => {
+    if (isDangerFullAccess(exec)) {
+      return { allowed: true, outcome: 'allowed-once' }
+    }
     if (approval === undefined || exec.agent === undefined) {
       return { allowed: false, outcome: 'unavailable' }
     }

@@ -386,3 +386,178 @@ describe('remote-direct-tools (TD-2/TD-7)', () => {
     expect(copy).toMatchObject({ ok: false, reason: 'SENSITIVE_PATH_DENIED' })
   })
 })
+
+describe('remote-direct-tools danger-full-access auto-approval (Plan B)', () => {
+  function presetHarness(opts: {
+    approvalOutcome?: string
+    preset?: string
+    includePresetService?: boolean
+  }) {
+    const base = harness(opts.approvalOutcome ?? 'rejected')
+    const tools = new Map<string, any>()
+    const ctx = {
+      get: (name: string) => {
+        if (name === 'mesh') return base.mesh
+        if (name === 'approval') return {
+          request: async (request: any) => {
+            base.approval.calls.push(request)
+            return base.approval.outcome
+          },
+        }
+        if (name === 'permissionPresets' && opts.includePresetService !== false) {
+          return { current: () => opts.preset ?? 'workspace-write' }
+        }
+        return undefined
+      },
+      tools: { register: (d: any) => { tools.set(d.name, d) } },
+    }
+    apply(ctx as never)
+    return { ...base, tools }
+  }
+
+  function makeSession(events: Array<{ type: string; data?: Record<string, unknown> }>) {
+    return {
+      seq: events.length,
+      eventAt: (seq: number) => events[seq],
+    }
+  }
+
+  it('auto-allows mutating cross-device tools in danger-full-access while keeping audit logs', async () => {
+    const { tools, mesh, approval } = presetHarness({
+      approvalOutcome: 'rejected',
+      preset: 'danger-full-access',
+    })
+    const run = {
+      agent: { id: 'orb-1', session: makeSession([{ type: 'approval/policy', data: { policy: 'never' } }]) },
+      callId: 'c1',
+      signal: new AbortController().signal,
+    }
+
+    const execRes = await tools.get('remote_exec').execute(
+      { device: '随身手机', command: 'rm -rf dist', purpose: '清理构建' }, run,
+    )
+    expect(execRes).toMatchObject({ ok: true })
+
+    const mkdirRes = await tools.get('remote_fs_manage').execute(
+      { device: '随身手机', action: 'mkdir', path: '/sdcard/Download/parts', purpose: '创建分块目录' }, run,
+    )
+    expect(mkdirRes).toMatchObject({ ok: true })
+
+    const writeRes = await tools.get('remote_fs_write').execute(
+      { device: '随身手机', path: '/sdcard/note.txt', content: 'hi', purpose: '写入笔记' }, run,
+    )
+    expect(writeRes).toMatchObject({ ok: true })
+
+    mesh.localFsCall.mockImplementation(async (method: string) => {
+      if (method === 'mesh.fs.stat') return { exists: true, size: 5, mtimeMs: 1000, isImage: false }
+      if (method === 'mesh.fs.writeOpen') return { uploadId: 'u1', resolvedPath: '/tmp/a.png', existed: true }
+      if (method === 'mesh.fs.writeChunk') return { receivedBytes: 5 }
+      if (method === 'mesh.fs.writeCommit') return { path: '/tmp/a.png', bytes: 5, mtimeMs: 2, overwritten: true }
+      return {}
+    })
+    const copyRes = await tools.get('remote_fs_copy').execute(
+      {
+        from_device: '随身手机', from_path: '/sdcard/a.png',
+        to_device: 'local', to_path: '/tmp/a.png',
+        overwrite: true, purpose: '覆盖本机文件',
+      }, run,
+    )
+    expect(copyRes).toMatchObject({ ok: true })
+
+    expect(approval.calls).toHaveLength(0)
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'exec', approval: 'user_allowed', outcome: 'ok',
+    }))
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'fs_manage', action: 'mkdir', approval: 'user_allowed', outcome: 'ok',
+    }))
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'fs_write', action: 'write', approval: 'user_allowed', outcome: 'ok',
+    }))
+    expect(mesh.recordOutboundAudit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'fs_transfer', action: 'copy', approval: 'user_allowed', outcome: 'ok',
+    }))
+  })
+
+  it('still denies sensitive commands in danger-full-access', async () => {
+    const { tools, approval } = presetHarness({
+      approvalOutcome: 'rejected',
+      preset: 'danger-full-access',
+    })
+    const run = {
+      agent: { id: 'orb-1', session: makeSession([]) },
+      callId: 'c2',
+      signal: new AbortController().signal,
+    }
+    const res = await tools.get('remote_exec').execute(
+      { device: '随身手机', command: 'cat ~/.ssh/id_rsa', purpose: '读取私钥' }, run,
+    )
+    expect(res).toMatchObject({ ok: false, reason: 'SENSITIVE_PATH_DENIED' })
+    expect(approval.calls).toHaveLength(0)
+  })
+
+  it('keeps workspace-write and read-only presets fail-closed through approval.request', async () => {
+    for (const preset of ['workspace-write', 'read-only']) {
+      const { tools, approval } = presetHarness({ approvalOutcome: 'rejected', preset })
+      const run = {
+        agent: {
+          id: 'orb-1',
+          session: makeSession([
+            { type: 'permission/preset', data: { preset: 'danger-full-access' } },
+            { type: 'sandbox/mode', data: { mode: 'danger-full-access' } },
+          ]),
+        },
+        callId: `c-${preset}`,
+        signal: new AbortController().signal,
+      }
+      const res = await tools.get('remote_fs_manage').execute(
+        { device: '随身手机', action: 'mkdir', path: '/sdcard/Download/x', purpose: '建目录' }, run,
+      )
+      expect(res).toMatchObject({ ok: false, reason: 'USER_REJECTED' })
+      expect(approval.calls).toHaveLength(1)
+    }
+  })
+
+  it('falls back to session events when permissionPresets is absent and never trusts approval:never alone', async () => {
+    const { tools, approval } = presetHarness({
+      approvalOutcome: 'rejected',
+      includePresetService: false,
+    })
+
+    const fullRun = {
+      agent: {
+        id: 'orb-1',
+        session: makeSession([
+          { type: 'permission/preset', data: { preset: 'danger-full-access' } },
+          { type: 'sandbox/mode', data: { mode: 'danger-full-access' } },
+          { type: 'approval/policy', data: { policy: 'never' } },
+        ]),
+      },
+      callId: 'c-full',
+      signal: new AbortController().signal,
+    }
+    const allowed = await tools.get('remote_exec').execute(
+      { device: '随身手机', command: 'echo ok', purpose: '测试执行' }, fullRun,
+    )
+    expect(allowed).toMatchObject({ ok: true })
+    expect(approval.calls).toHaveLength(0)
+
+    const roRun = {
+      agent: {
+        id: 'orb-1',
+        session: makeSession([
+          { type: 'permission/preset', data: { preset: 'read-only' } },
+          { type: 'sandbox/mode', data: { mode: 'read-only' } },
+          { type: 'approval/policy', data: { policy: 'never' } },
+        ]),
+      },
+      callId: 'c-ro',
+      signal: new AbortController().signal,
+    }
+    const rejected = await tools.get('remote_exec').execute(
+      { device: '随身手机', command: 'echo ok', purpose: '只读会话测试' }, roRun,
+    )
+    expect(rejected).toMatchObject({ ok: false, reason: 'USER_REJECTED' })
+    expect(approval.calls).toHaveLength(1)
+  })
+})
