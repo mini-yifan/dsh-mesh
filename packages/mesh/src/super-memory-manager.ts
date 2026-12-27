@@ -341,6 +341,7 @@ export class SuperMemoryManager {
     const existingFacts = this.store.listMemories({ kind: 'fact', limit: 15 })
       .flatMap(item => item.kind === 'fact' ? [`[${item.category}] ${item.content}`] : [])
     const distilled = await distillMemoryTurn({
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       userText: input.userText,
       assistantText: input.assistantText,
       deviceName: this.deps.selfDeviceName(),
@@ -459,6 +460,7 @@ export class SuperMemoryManager {
     if (this.deps.memoryPrefs().enabled && !this.isIncognito(options.sessionId) && artifacts.length > 0) {
       const existingEpisode = options.sessionId ? this.store.getLatestSessionEpisode(options.sessionId) : undefined
       const distilled = await distillMemoryTurn({
+        ...(options.sessionId ? { sessionId: options.sessionId } : {}),
         userText: options.note ?? `备份 ${artifacts.map(a => a.fileName).join('、')}`,
         assistantText: `已完成 ${receipts.length}/${artifacts.length} 个文件的校验备份。`,
         deviceName: this.deps.selfDeviceName(),

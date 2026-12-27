@@ -39,8 +39,26 @@ interface SessionLike {
 }
 
 const FILE_PATH_KEYS = ['path', 'file_path', 'filePath', 'targetPath', 'target', 'localPath']
-const TRIVIAL_TURN_RE = /^(?:停止|取消|算了|不用了|stop|cancel|ok|okay|好的|嗯|谢谢|thanks|收到)[!！。.?？\s]*$/i
+const TRIVIAL_TURN_RE = /^(?:(?:嗯|哦|行|好|好的|可以|可以了|好了|行了|没问题|先关掉|关掉|关闭|退出|停掉|停止|取消|算了|不用了|打开看看|我看一下|看看|谢谢|感谢|收到|辛苦了|stop|cancel|ok|okay|thanks|close)(?:吧|了|啦|啊|呀)?[，,、。!！.?？\s]*)+$/i
 const BASH_WRITE_HINT_RE = /(?:>>?|\btee\b|\bcp\b|\bmv\b|\bpython3?\b|\bpandoc\b|\bsoffice\b|\btouch\b|\bcat\s+<<|writeFileSync|Out-File|Set-Content)/i
+const IGNORED_SOURCE_KINDS = new Set([
+  'runtime-context', 'time-context', 'companion-context', 'companion',
+  'user-approval', 'system', 'compaction',
+])
+const HANDOFF_BOILERPLATE_RE = /^后台\s*Code\s*agent\s*已开始工作[\s\S]*?(?:完成后我会通知你[。!]?|$)/i
+
+function isSystemInjectedText(txt: string): boolean {
+  const lead = txt.trimStart()
+  if (lead === '') return true
+  const lower = lead.toLowerCase()
+  if (lower.startsWith('<system-reminder>')) return true
+  if (lower.startsWith('current runtime context.')) return true
+  if (lower.startsWith('current frontmost window.')) return true
+  if (lower.startsWith('<companion_context>') || lower.startsWith('[companion_context]')) return true
+  if (lower.startsWith('<time_context>') || lower.startsWith('[time_context]')) return true
+  if (lower.includes('this snapshot supersedes earlier runtime-context snapshots')) return true
+  return false
+}
 
 function isTransientOrSystemPath(rawPath: string): boolean {
   const norm = rawPath.replaceAll('\\', '/')
@@ -208,12 +226,14 @@ function summarizeToolAction(toolName: string, args: Record<string, unknown> | u
   }
   if (toolName === 'code_agent') {
     const task = typeof args.task === 'string' ? args.task : (typeof args.prompt === 'string' ? args.prompt : '')
-    return task ? `本地后台任务: ${task.replace(/\s+/g, ' ').trim().slice(0, 100)}` : '本地后台任务'
+    const concise = task.replace(/（[^）]{15,}）|\([^)]{15,}\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    return concise ? `本地后台任务: ${concise}` : '本地后台任务'
   }
   if (toolName === 'device_agent') {
     const dev = typeof args.device === 'string' ? args.device : ''
     const task = typeof args.task === 'string' ? args.task : (typeof args.prompt === 'string' ? args.prompt : '')
-    return `跨端任务(${dev}): ${task.replace(/\s+/g, ' ').trim().slice(0, 100)}`
+    const concise = task.replace(/（[^）]{15,}）|\([^)]{15,}\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    return `跨端任务(${dev}): ${concise}`
   }
   if (toolName === BACKUP_FILES_TOOL) {
     const paths = Array.isArray(args.paths) ? args.paths.filter((p): p is string => typeof p === 'string') : []
@@ -236,7 +256,7 @@ function latestUserQueryFromSession(session: SessionLike | undefined): string {
     const kind = data?.source?.kind
     if (kind !== undefined && kind !== 'user') continue
     const txt = extractMessageText(ev.data)
-    if (txt && !txt.startsWith('<system-reminder>') && !txt.startsWith('Current frontmost window.')) {
+    if (txt && !isSystemInjectedText(txt)) {
       return txt
     }
   }
@@ -248,6 +268,7 @@ export function apply(ctx: Context): void {
   const llm = ctx.get('llm', false) as DistillLlm | undefined
   const defaultModel = ctx.get('agentDefaultModel', false) as { currentSelection?(): { provider?: string; model?: string } } | undefined
   const activeTurns = new Map<string, TurnBuffer>()
+  let lastModelRoute: { provider: string; model: string } | undefined
 
   const getOrCreateTurn = (sessionId: string): TurnBuffer => {
     let turn = activeTurns.get(sessionId)
@@ -274,7 +295,7 @@ export function apply(ctx: Context): void {
     }
     const sel = defaultModel?.currentSelection?.()
     if (sel?.provider && sel?.model) return { provider: sel.provider, model: sel.model }
-    return undefined
+    return lastModelRoute
   }
 
   // Zero-latency recall injection into system prompt before each turn.
@@ -309,32 +330,36 @@ export function apply(ctx: Context): void {
     if (ev.type === 'user/message' || ev.type === 'prompt/accepted') {
       const source = ev.data?.source as { kind?: string; summary?: string } | undefined
       const kind = source?.kind
-      if (kind === 'runtime-context' || kind === 'user-approval' || kind === 'system' || kind === 'compaction') return
+      if (kind !== undefined && IGNORED_SOURCE_KINDS.has(kind)) return
       const txt = extractMessageText(ev.data)
-      if (!txt) return
-      if (txt.startsWith('<system-reminder>')) return
-      if (kind === 'computer-use' && (source?.summary === 'Frontmost window attached' || txt.startsWith('Current frontmost window.'))) {
-        return
-      }
-      if (txt.startsWith('Current frontmost window.')) return
+      if (!txt || isSystemInjectedText(txt)) return
+      if (kind === 'computer-use' && source?.summary === 'Frontmost window attached') return
 
       const turn = getOrCreateTurn(sessionId)
       if (kind === 'computer-use' || kind === 'code-agent' || kind === 'device-agent' || kind === 'plugin') {
         turn.hasSubAgent = true
-        turn.subAgentText = appendCapped(turn.subAgentText, txt, 1200)
+        turn.subAgentText = appendCapped(turn.subAgentText, txt, 800)
         for (const p of extractPathsFromProse(txt)) turn.touchedFiles.add(p)
         return
       }
-      turn.userText = appendCapped(turn.userText, txt, 1600)
+      turn.userText = appendCapped(turn.userText, txt, 1200)
       return
     }
 
     if (ev.type === 'assistant/message') {
+      const msgSource = (ev.data?.message as { source?: { kind?: unknown; provider?: unknown; model?: unknown } } | undefined)?.source
+        ?? (ev.data?.source as { kind?: unknown; provider?: unknown; model?: unknown } | undefined)
+      if (msgSource?.kind === 'model' && typeof msgSource.provider === 'string' && msgSource.provider !== '' && typeof msgSource.model === 'string' && msgSource.model !== '') {
+        lastModelRoute = { provider: msgSource.provider, model: msgSource.model }
+      }
       const turn = getOrCreateTurn(sessionId)
-      const txt = extractMessageText(ev.data)
+      const rawTxt = extractMessageText(ev.data)
+      const txt = rawTxt.replace(HANDOFF_BOILERPLATE_RE, '').trim()
       if (txt) {
-        turn.assistantText = appendCapped(turn.assistantText, txt, 2400)
+        turn.assistantText = appendCapped(turn.assistantText, txt, 1000)
         for (const p of extractPathsFromProse(txt)) turn.touchedFiles.add(p)
+      } else if (rawTxt) {
+        for (const p of extractPathsFromProse(rawTxt)) turn.touchedFiles.add(p)
       }
       return
     }

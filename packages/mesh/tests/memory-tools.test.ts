@@ -246,6 +246,112 @@ describe('memory-tools preset plugin', () => {
       const bkTool = tools.get('backup_files')!
       await bkTool.execute({ paths: [createdDoc], note: '手动备份 teflon.md' }, { agent: { id: 'orb-agent', session: mainSession } })
       expect(manager.store.counts().episodes).toBe(1)
+
+      // 6. Closing phrase + GUI hotkey MUST be skipped without invoking distiller or overwriting episode title/summary.
+      const beforeClosing = manager.store.getLatestSessionEpisode('sess-v4')
+      const promptsBeforeClosing = capturedPrompts.length
+      emit(mainSession, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '嗯，可以了，先关掉吧。' }] } })
+      emit(mainSession, { type: 'tool/call', data: { name: 'hotkey', arguments: JSON.stringify({ keys: ['cmd', 'w'] }) } })
+      emit(mainSession, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '文档已关闭。' }] } } })
+      emit(mainSession, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      await new Promise(r => setTimeout(r, 50))
+      expect(capturedPrompts.length).toBe(promptsBeforeClosing)
+      expect(manager.store.getLatestSessionEpisode('sess-v4')?.title).toBe(beforeClosing?.title)
+      expect(manager.store.getLatestSessionEpisode('sess-v4')?.summary).toBe(beforeClosing?.summary)
+    } finally {
+      manager.close()
+    }
+  })
+
+  it('ignores Android Current runtime context messages and falls back to lastModelRoute from assistant/message', async () => {
+    const prefs = defaultMemoryPrefs()
+    const manager = new SuperMemoryManager({
+      stateDir: tempDir(),
+      selfNodeId: () => 'phone-1',
+      selfDeviceName: () => '主力手机22',
+      nodes: () => [{ nodeId: 'phone-1', name: '主力手机22', platform: 'android', online: true, hostDeviceId: 'phone-1', self: true }],
+      memoryPrefs: () => prefs,
+      backupPrefs: () => ({ ...defaultBackupPrefs(), enabled: false }),
+      backupTarget: () => undefined,
+      peerMemoryClient: () => undefined,
+    })
+
+    const usedRoutes: Array<{ provider: string; model: string }> = []
+    const fakeLlm = {
+      async *stream(options: { provider: string; model: string }) {
+        usedRoutes.push({ provider: options.provider, model: options.model })
+        yield { type: 'text-delta', text: '{"title":"查看手机文档","summary":"用户在手机端打开并查看李白古诗文档。","openLoops":[],"facts":[],"tags":["古诗文"]}' }
+      },
+    }
+
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
+    const fakeCtx = {
+      get: (name: string) => {
+        if (name === 'mesh') return { superMemory: manager, memoryPrefs: () => prefs }
+        if (name === 'llm') return fakeLlm
+        // Intentionally omit agentDefaultModel to simulate Android dsh 0.2.2-rc.1!
+        return undefined
+      },
+      on: (event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? []
+        list.push(fn)
+        listeners.set(event, list)
+      },
+      tools: { register: () => {} },
+    }
+    const emit = (session: unknown, ev: unknown) => {
+      for (const fn of listeners.get('session/event') ?? []) fn(session, ev)
+    }
+
+    try {
+      apply(fakeCtx as never)
+      const phoneSess = { id: 'phone-sess-1', header: { delegationDepth: 0 } }
+
+      // Android runtime-context snapshot with no source.kind MUST be ignored (0 episodes!).
+      emit(phoneSess, {
+        type: 'user/message',
+        data: {
+          content: [{ type: 'text', text: 'Current runtime context. This snapshot supersedes earlier runtime-context snapshots. Current working directory: "/root/workspace".' }],
+        },
+      })
+      emit(phoneSess, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      await new Promise(r => setTimeout(r, 40))
+      expect(manager.store.counts().episodes).toBe(0)
+      expect(usedRoutes).toHaveLength(0)
+
+      // Real phone turn with assistant/message carrying source route + tool call -> triggers immediately & uses lastModelRoute.
+      emit(phoneSess, {
+        type: 'user/message',
+        data: { source: { kind: 'user' }, content: [{ type: 'text', text: '把电脑上的李白古诗发到手机并打开' }] },
+      })
+      emit(phoneSess, {
+        type: 'tool/call',
+        data: { name: 'remote_fs_copy', arguments: JSON.stringify({ from_device: 'Mac2', from_path: '/Users/x/Desktop/libai.docx', to_device: 'local', to_path: '/sdcard/Download/libai.docx' }) },
+      })
+      emit(phoneSess, {
+        type: 'assistant/message',
+        data: {
+          message: {
+            source: { kind: 'model', provider: 'deepseek-account', model: 'deepseek-flash' },
+            content: [{ type: 'text', text: '已将文档传到手机下载目录并打开。' }],
+          },
+        },
+      })
+      emit(phoneSess, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      await new Promise(r => setTimeout(r, 80))
+
+      // Triggered only once we had a substantive turn (3-turn chat buffer or tool call — here toolAction isn't touchedFile,
+      // so force flush via 2 more turns OR check after 3 turns).
+      emit(phoneSess, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '顺便记一下我习惯在手机上看文档' }] } })
+      emit(phoneSess, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      emit(phoneSess, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '帮我确认一下保存位置是不是 Download 目录' }] } })
+      emit(phoneSess, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      await new Promise(r => setTimeout(r, 100))
+
+      expect(usedRoutes.length).toBeGreaterThanOrEqual(1)
+      expect(usedRoutes[0]).toEqual({ provider: 'deepseek-account', model: 'deepseek-flash' })
+      expect(manager.store.counts().episodes).toBe(1)
+      expect(manager.store.getLatestSessionEpisode('phone-sess-1')?.summary).toContain('李白古诗')
     } finally {
       manager.close()
     }

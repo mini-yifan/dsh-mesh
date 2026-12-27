@@ -117,6 +117,26 @@ function formatLocalTimestamp(ts: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const NOISE_TAGS = new Set([
+  '运行环境', 'dsh', '工作目录', 'runtime', 'context', 'workspace',
+  '访达', '空闲', '无任务', '对话上下文缺失', '上下文缺失', '追问',
+])
+
+function cleanTags(tags: readonly string[]): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of tags) {
+    const trimmed = raw.trim().slice(0, 32)
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (NOISE_TAGS.has(key) || seen.has(key)) continue
+    seen.add(key)
+    out.push(trimmed)
+    if (out.length >= 6) break
+  }
+  return out
+}
+
 function escapeFtsToken(token: string): string {
   return `"${token.replaceAll('"', '""')}"`
 }
@@ -276,23 +296,23 @@ export class SuperMemoryStore {
   private sanitizeEpisode(ep: MemoryEpisode): MemoryEpisode {
     return {
       ...ep,
-      title: redactSensitiveText(ep.title).slice(0, 180),
-      summary: redactSensitiveText(ep.summary).slice(0, 1200),
-      ...(ep.details === undefined ? {} : { details: redactSensitiveText(ep.details).slice(0, 2400) }),
-      openLoops: ep.openLoops.map(item => redactSensitiveText(item).slice(0, 240)).filter(Boolean).slice(0, 12),
+      title: redactSensitiveText(ep.title).slice(0, 60),
+      summary: redactSensitiveText(ep.summary).slice(0, 240),
+      ...(ep.details === undefined ? {} : { details: redactSensitiveText(ep.details).slice(0, 600) }),
+      openLoops: ep.openLoops.map(item => redactSensitiveText(item).slice(0, 120)).filter(Boolean).slice(0, 6),
       artifacts: ep.artifacts.map(a => ({
         ...a,
         ...(a.smartPeek === undefined ? {} : { smartPeek: redactSensitiveText(a.smartPeek).slice(0, 320) }),
       })),
-      tags: [...new Set(ep.tags.map(t => t.trim().slice(0, 48)).filter(Boolean))].slice(0, 16),
+      tags: cleanTags(ep.tags),
     }
   }
 
   private sanitizeFact(f: MemoryFact): MemoryFact {
     return {
       ...f,
-      content: redactSensitiveText(f.content).slice(0, 800),
-      tags: [...new Set(f.tags.map(t => t.trim().slice(0, 48)).filter(Boolean))].slice(0, 16),
+      content: redactSensitiveText(f.content).slice(0, 400),
+      tags: cleanTags(f.tags),
     }
   }
 
