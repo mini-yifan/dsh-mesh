@@ -263,6 +263,12 @@ function latestUserQueryFromSession(session: SessionLike | undefined): string {
   return ''
 }
 
+function isSuperMemoryActive(mesh: MeshService | undefined): boolean {
+  if (!mesh) return false
+  if (typeof mesh.status === 'function' && mesh.status()?.paired === false) return false
+  return mesh.memoryPrefs().enabled !== false
+}
+
 export function apply(ctx: Context): void {
   const mesh = ctx.get('mesh', false) as MeshService | undefined
   const llm = ctx.get('llm', false) as DistillLlm | undefined
@@ -305,7 +311,7 @@ export function apply(ctx: Context): void {
       name: 'mesh:super-memory',
       order: 65,
       text: (context: { agent?: { id?: string; session?: SessionLike } }) => {
-        if (!mesh || !mesh.memoryPrefs().enabled) return ''
+        if (!isSuperMemoryActive(mesh) || !mesh) return ''
         const sessionId = context.agent?.session?.id ?? context.agent?.id ?? ''
         if (mesh.superMemory.isIncognito(sessionId)) return ''
         const latestQuery = activeTurns.get(sessionId)?.userText || latestUserQueryFromSession(context.agent?.session)
@@ -413,6 +419,7 @@ export function apply(ctx: Context): void {
       if (!turn.userText && !turn.assistantText && !turn.subAgentText && turn.touchedFiles.size === 0 && turn.toolActions.length === 0) {
         return
       }
+      if (!isSuperMemoryActive(mesh)) return
       mesh.superMemory.onTurnComplete({
         sessionId,
         userText: turn.userText,

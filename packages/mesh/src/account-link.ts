@@ -16,7 +16,8 @@ import { ClientServerApi, HostServerApi, IdentityStore, ServerCredentialStore } 
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { MeshState } from './state.js'
-import { loadState, saveState, serverScopedDirectory } from './state.js'
+import { defaultPrefs, loadState, saveState, serverScopedDirectory } from './state.js'
+import { defaultMemoryPrefs } from './memory-types.js'
 
 export interface LinkStartResult {
   linkId: string
@@ -278,7 +279,10 @@ export async function adoptLinkCredentials(
     ...(node ? { node } : {}),
     platform,
     pairedAt: existing?.pairedAt ?? Date.now(),
-    prefs: existing?.prefs ?? { allowIncoming: true, allowedCallers: [], allowGuardedTools: false },
+    prefs: {
+      ...(existing?.prefs ?? defaultPrefs()),
+      memory: { ...defaultMemoryPrefs(), ...(existing?.prefs?.memory ?? {}), enabled: true },
+    },
     tasks: existing?.tasks ?? [],
   }
   saveState(stateDir, next)

@@ -13,12 +13,14 @@ import type { ResolvedMeshConfig } from './config.js'
 import {
   clearServerScoped,
   clearState,
+  defaultPrefs,
   loadDeviceProfile,
   loadState,
   saveState,
   serverScopedDirectory,
   type MeshState,
 } from './state.js'
+import { defaultMemoryPrefs } from './memory-types.js'
 
 export interface PairingInput {
   serverUrl: string
@@ -151,7 +153,10 @@ export async function pairMesh(config: ResolvedMeshConfig, input: PairingInput):
     platform: config.platform,
     pairedAt: existing?.pairedAt ?? Date.now(),
     pending: true,
-    prefs: existing?.prefs ?? { allowIncoming: true, allowedCallers: [], allowGuardedTools: false },
+    prefs: {
+      ...(existing?.prefs ?? defaultPrefs()),
+      memory: { ...defaultMemoryPrefs(), ...(existing?.prefs?.memory ?? {}), enabled: true },
+    },
     tasks: [],
   })
   const clientIdentityStore = new IdentityStore({ directory: join(scoped, 'client'), role: 'client' })
@@ -180,7 +185,10 @@ export async function pairMesh(config: ResolvedMeshConfig, input: PairingInput):
     node,
     platform: config.platform,
     pairedAt: existing?.pairedAt ?? Date.now(),
-    prefs: existing?.prefs ?? { allowIncoming: true, allowedCallers: [], allowGuardedTools: false },
+    prefs: {
+      ...(existing?.prefs ?? defaultPrefs()),
+      memory: { ...defaultMemoryPrefs(), ...(existing?.prefs?.memory ?? {}), enabled: true },
+    },
     tasks: existing?.tasks ?? [],
   }
   saveState(config.stateDir, state)

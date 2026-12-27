@@ -356,4 +356,76 @@ describe('memory-tools preset plugin', () => {
       manager.close()
     }
   })
+
+  it('stays dormant when interconnect is unpaired and stays usable after resetForUnpair()', async () => {
+    let paired = false
+    const prefs = defaultMemoryPrefs()
+    const manager = new SuperMemoryManager({
+      stateDir: tempDir(),
+      selfNodeId: () => 'mac2',
+      selfDeviceName: () => 'Mac2',
+      nodes: () => [{ nodeId: 'mac2', name: 'Mac2', platform: 'darwin', online: true, hostDeviceId: 'mac2', self: true }],
+      memoryPrefs: () => prefs,
+      backupPrefs: () => defaultBackupPrefs(),
+      backupTarget: () => undefined,
+      peerMemoryClient: () => undefined,
+    })
+
+    manager.store.upsertFact({
+      originNodeId: 'mac2',
+      originDeviceName: 'Mac2',
+      category: 'preference',
+      content: '回答优先给出三点式结论',
+    })
+
+    const sections: Array<{ name: string; text: (ctx: unknown) => string }> = []
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
+    const fakeMesh = {
+      superMemory: manager,
+      memoryPrefs: () => prefs,
+      status: () => ({ paired }),
+    }
+    const fakeCtx = {
+      get: (name: string) => {
+        if (name === 'mesh') return fakeMesh
+        if (name === 'systemPrompt') return { section: (s: { name: string; text: (ctx: unknown) => string }) => sections.push(s) }
+        return undefined
+      },
+      on: (event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? []
+        list.push(fn)
+        listeners.set(event, list)
+      },
+      tools: { register: () => {} },
+    }
+
+    const emit = (session: unknown, event: unknown) => {
+      for (const fn of listeners.get('session/event') ?? []) fn(session, event)
+    }
+
+    try {
+      apply(fakeCtx as never)
+      expect(sections[0]!.text({ agent: { id: 'sess-unpaired' } })).toBe('')
+      for (let i = 0; i < 3; i++) {
+        emit({ id: 'sess-unpaired' }, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: `未配对测试 ${i}：整理周报` }] } })
+        emit({ id: 'sess-unpaired' }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      }
+      await new Promise(r => setTimeout(r, 40))
+      expect(manager.store.counts().episodes).toBe(0)
+
+      // Simulate unpair -> re-pair in the same process: SQLite stays open and active.
+      manager.resetForUnpair()
+      paired = true
+      expect(sections[0]!.text({ agent: { id: 'sess-paired' } })).toContain('三点式结论')
+      for (let i = 0; i < 3; i++) {
+        emit({ id: 'sess-paired' }, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: `已配对测试 ${i}：整理周报重点` }] } })
+        emit({ id: 'sess-paired' }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已整理完成。' }] } } })
+        emit({ id: 'sess-paired' }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      }
+      await new Promise(r => setTimeout(r, 80))
+      expect(manager.store.counts().episodes).toBe(1)
+    } finally {
+      manager.close()
+    }
+  })
 })

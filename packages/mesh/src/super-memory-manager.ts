@@ -147,6 +147,19 @@ export class SuperMemoryManager {
     this.store.close()
   }
 
+  /** Clear transient runtime state on unpair/re-pair while keeping SQLite open. */
+  resetForUnpair(): void {
+    for (const buf of this.chatBuffers.values()) {
+      if (buf.timer) clearTimeout(buf.timer)
+    }
+    this.chatBuffers.clear()
+    this.incognitoSessions.clear()
+    this.pendingMailboxCount = 0
+    this.lastError = undefined
+    this.syncing = false
+    this.closed = false
+  }
+
   private ensureSyncKey(): MemorySyncKey {
     this.syncKey ??= loadOrCreateSyncKey(this.deps.stateDir)
     return this.syncKey

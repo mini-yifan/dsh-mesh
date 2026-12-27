@@ -459,6 +459,9 @@ export class MeshService {
       resolvedName = this.resolvedDeviceName().name
     }
     const result = await pairMesh(this.config, { ...input, name: resolvedName })
+    result.state.prefs.memory = { ...defaultMemoryPrefs(), ...(result.state.prefs.memory ?? {}), enabled: true }
+    this.localMemoryPrefs = { ...result.state.prefs.memory }
+    saveState(this.config.stateDir, result.state)
     if (result.state.node?.name) {
       saveDeviceProfile(this.config.stateDir, { deviceName: result.state.node.name })
     }
@@ -466,7 +469,7 @@ export class MeshService {
     this.localNode = { ...this.localNode, ...(result.state.node ?? {}), self: true }
     await this.peers?.close()
     this.peers = undefined
-    this.superMemory.close()
+    this.superMemory.resetForUnpair()
     await this.host?.stop().catch(() => undefined)
     this.startError = undefined
     try {
@@ -484,7 +487,8 @@ export class MeshService {
     this.clearClientRetry()
     await this.peers?.close()
     this.peers = undefined
-    this.superMemory.close()
+    this.superMemory.resetForUnpair()
+    this.localMemoryPrefs = defaultMemoryPrefs()
     await this.host?.stop().catch(() => undefined)
     await unpairMesh(this.config)
     this.state = undefined
@@ -655,11 +659,15 @@ export class MeshService {
       credentials,
       requestedName,
     )
+    next.prefs.memory = { ...defaultMemoryPrefs(), ...(next.prefs.memory ?? {}), enabled: true }
+    this.localMemoryPrefs = { ...next.prefs.memory }
+    saveState(this.config.stateDir, next)
     if (next.node?.name) {
       saveDeviceProfile(this.config.stateDir, { deviceName: next.node.name })
     }
     this.state = next
     this.localNode = { ...this.localNode, ...(next.node ?? {}), self: true }
+    this.superMemory.resetForUnpair()
     this.startError = undefined
     try {
       // The Host runtime may have been started at plugin load time, before any
