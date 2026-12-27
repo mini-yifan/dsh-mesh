@@ -33,6 +33,8 @@ export interface MemoryEpisode {
   openLoops: string[]
   artifacts: MemoryArtifact[]
   tags: string[]
+  /** Optional colloquial search synonyms emitted during distillation for synonym recall. */
+  aliases?: string[]
   createdAt: number
   updatedAt: number
   revision: number
@@ -147,6 +149,55 @@ export interface MemoryRecallResult {
   matchedEpisodes: MemoryEpisode[]
   matchedFacts: MemoryFact[]
   promptBlock: string
+}
+
+export interface MemoryArtifactIndexRow {
+  artifactKey: string
+  originNodeId: string
+  originDeviceName: string
+  originPath: string
+  fileName: string
+  latestEpisodeId: string
+  sha256: string
+  bytes: number
+  smartPeek?: string
+  backup?: BackupReceipt
+  backupStatus: MemoryArtifact['backupStatus']
+  updatedAt: number
+}
+
+export interface CompactEpisodeHit {
+  id: string
+  kind: 'episode'
+  updatedAt: number
+  device: string
+  title: string
+  summary: string
+  files: Array<{ name: string; backedUp: boolean; backupDevice?: string }>
+  openLoopsCount: number
+}
+
+export interface CompactFactHit {
+  id: string
+  kind: 'fact'
+  category: MemoryFact['category']
+  updatedAt: number
+  device: string
+  content: string
+}
+
+export interface CompactSearchResult {
+  episodes: CompactEpisodeHit[]
+  facts: CompactFactHit[]
+}
+
+export interface TurnRecallResult {
+  triggered: boolean
+  reason?: 'explicit-cue' | 'high-confidence' | 'anaphora-fallback'
+  episodes: MemoryEpisode[]
+  facts: MemoryFact[]
+  promptBlock: string
+  injectedKeys: Array<{ key: string; revision: number }>
 }
 
 export const defaultMemoryPrefs = (): MemoryPrefs => ({

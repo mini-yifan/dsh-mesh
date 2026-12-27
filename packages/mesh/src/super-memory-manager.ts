@@ -30,6 +30,7 @@ import type {
   BackupJobProgress,
   BackupPrefs,
   BackupStatusSnapshot,
+  CompactSearchResult,
   MemoryArtifact,
   MemoryFact,
   MemoryItem,
@@ -38,6 +39,7 @@ import type {
   MemoryPrefs,
   MemoryRecallResult,
   MemoryStatusSnapshot,
+  TurnRecallResult,
 } from './memory-types.js'
 import type { MeshNode } from './types.js'
 
@@ -283,6 +285,55 @@ export class SuperMemoryManager {
     return { deleted: true, deletedBackups }
   }
 
+  private deviceStatusLines(): string[] {
+    const backupTargetId = this.deps.backupPrefs().enabled ? this.deps.backupPrefs().targetNodeId : undefined
+    return this.deps.nodes().map(n => {
+      const role = n.self ? ', self' : n.nodeId === backupTargetId ? ', backup' : ''
+      return `${n.name}(${n.online ? 'ONLINE' : 'OFFLINE'}${role})`
+    })
+  }
+
+  /** L0a: static routing rule + stably ordered core profile/preference facts. */
+  renderCoreSection(): string {
+    if (!this.deps.memoryPrefs().enabled) return ''
+    return this.store.renderCoreSection()
+  }
+
+  /** L0b: compact 1-line device status + top recent work episodes across all devices (excluding current session). */
+  renderWorkRadar(excludeSessionId?: string): string {
+    if (!this.deps.memoryPrefs().enabled) return ''
+    return this.store.renderWorkRadar(this.deviceStatusLines(), { excludeSessionId })
+  }
+
+  /** L1: gated per-turn recall reading the current human prompt with per-session revision dedup. */
+  recallForTurn(
+    query: string,
+    options: { excludeSessionId?: string; alreadyInjected?: ReadonlyMap<string, number> } = {},
+  ): TurnRecallResult {
+    if (!this.deps.memoryPrefs().enabled) {
+      return { triggered: false, episodes: [], facts: [], promptBlock: '', injectedKeys: [] }
+    }
+    const peerNames = this.deps.nodes().filter(n => !n.self).map(n => n.name)
+    return this.store.recallForTurn(query, {
+      excludeSessionId: options.excludeSessionId,
+      deviceNames: peerNames,
+      alreadyInjected: options.alreadyInjected,
+    })
+  }
+
+  /** L2 Step 1: compact search index. */
+  searchCompact(
+    query: string,
+    options: { kind?: 'all' | 'episode' | 'fact'; device?: string; limit?: number } = {},
+  ): CompactSearchResult {
+    return this.store.searchCompact(query, options)
+  }
+
+  /** L2 Step 2: fetch full items by exact or unambiguous short-prefix IDs. */
+  getItems(ids: readonly string[]): MemoryItem[] {
+    return this.store.getItems(ids)
+  }
+
   recall(query: string): MemoryRecallResult {
     if (!this.deps.memoryPrefs().enabled) {
       return { recentEpisodes: [], matchedEpisodes: [], matchedFacts: [], promptBlock: '' }
@@ -351,14 +402,23 @@ export class SuperMemoryManager {
       true,
     )
     const existingEpisode = input.sessionId ? this.store.getLatestSessionEpisode(input.sessionId) : undefined
-    const existingFacts = this.store.listMemories({ kind: 'fact', limit: 15 })
-      .flatMap(item => item.kind === 'fact' ? [`[${item.category}] ${item.content}`] : [])
+    const coreFacts = this.store.listCoreProfileFacts(6, 6)
+    const coreIds = new Set(coreFacts.map(f => f.id))
+    const otherFacts = this.store.listMemories({ kind: 'fact', limit: 16 })
+      .filter((item): item is MemoryFact => item.kind === 'fact' && !coreIds.has(item.id))
+      .slice(0, 8)
+    const existingFacts = [...coreFacts, ...otherFacts].map(f => ({
+      id: f.id,
+      category: f.category,
+      content: f.content,
+    }))
     const distilled = await distillMemoryTurn({
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       userText: input.userText,
       assistantText: input.assistantText,
       deviceName: this.deps.selfDeviceName(),
       artifacts,
+      hasSubAgent: input.hasSubAgent,
       ...(input.toolActions && input.toolActions.length > 0 ? { toolActions: input.toolActions } : {}),
       ...(input.subAgentText ? { subAgentText: input.subAgentText } : {}),
       ...(existingEpisode ? {
@@ -373,17 +433,40 @@ export class SuperMemoryManager {
       ...(existingFacts.length > 0 ? { existingFacts } : {}),
     }, input.llm, input.route)
 
-    const { episode, op } = this.store.upsertEpisode({
-      originDeviceName: this.deps.selfDeviceName(),
-      sessionId: input.sessionId,
-      title: distilled.title,
-      summary: distilled.summary,
-      openLoops: distilled.openLoops,
-      artifacts,
-      tags: distilled.tags,
-    })
-    const ops: MemoryOpLogEntry[] = [op]
+    const ops: MemoryOpLogEntry[] = []
+    let updatedEpisodeId: string | undefined
+    if (distilled.saveEpisode || artifacts.length > 0) {
+      const { episode, op } = this.store.upsertEpisode({
+        originDeviceName: this.deps.selfDeviceName(),
+        sessionId: input.sessionId,
+        title: distilled.title,
+        summary: distilled.summary,
+        openLoops: distilled.openLoops,
+        artifacts,
+        tags: distilled.tags,
+        aliases: distilled.aliases,
+      })
+      updatedEpisodeId = episode.id
+      ops.push(op)
+    }
+
+    // Always process explicit user facts even when saveEpisode === false (e.g. "叫我老高").
     for (const f of distilled.facts) {
+      if (f.action === 'update' && f.targetId) {
+        const existing = this.store.getFact(f.targetId)
+        if (existing) {
+          const saved = this.store.upsertFact({
+            id: existing.id,
+            originNodeId: existing.originNodeId,
+            originDeviceName: existing.originDeviceName,
+            category: f.category,
+            content: f.content,
+            tags: existing.tags,
+          })
+          if (!saved.deduplicated) ops.push(saved.op)
+          continue
+        }
+      }
       const saved = this.store.upsertFact({
         originDeviceName: this.deps.selfDeviceName(),
         category: f.category,
@@ -391,8 +474,13 @@ export class SuperMemoryManager {
       })
       if (!saved.deduplicated) ops.push(saved.op)
     }
-    this.deps.onEvent?.({ type: 'memory_updated', payload: { kind: 'episode', id: episode.id } })
-    await this.propagateOps(ops)
+    if (ops.length > 0) {
+      this.deps.onEvent?.({
+        type: 'memory_updated',
+        payload: updatedEpisodeId ? { kind: 'episode', id: updatedEpisodeId } : { kind: 'fact' },
+      })
+      await this.propagateOps(ops)
+    }
   }
 
   /**
@@ -497,6 +585,7 @@ export class SuperMemoryManager {
         openLoops: distilled.openLoops,
         artifacts,
         tags: [...distilled.tags, 'manual-backup'],
+        aliases: distilled.aliases,
         forceNew: !options.sessionId,
       })
       episodeId = saved.episode.id

@@ -7,6 +7,7 @@
  *   and modified local files — ignoring runtime reminders and foreground window chrome.
  * - Registers `backup_files`, `memory_note`, and `memory_search` tools for the orb Agent.
  */
+import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -20,6 +21,7 @@ export const inject = ['tools']
 export const BACKUP_FILES_TOOL = 'backup_files'
 export const MEMORY_NOTE_TOOL = 'memory_note'
 export const MEMORY_SEARCH_TOOL = 'memory_search'
+export const MEMORY_GET_TOOL = 'memory_get'
 
 interface TurnBuffer {
   userText: string
@@ -43,7 +45,7 @@ const TRIVIAL_TURN_RE = /^(?:(?:嗯|哦|行|好|好的|可以|可以了|好了|�
 const BASH_WRITE_HINT_RE = /(?:>>?|\btee\b|\bcp\b|\bmv\b|\bpython3?\b|\bpandoc\b|\bsoffice\b|\btouch\b|\bcat\s+<<|writeFileSync|Out-File|Set-Content)/i
 const IGNORED_SOURCE_KINDS = new Set([
   'runtime-context', 'time-context', 'companion-context', 'companion',
-  'user-approval', 'system', 'compaction',
+  'super-memory', 'user-approval', 'system', 'compaction',
 ])
 const HANDOFF_BOILERPLATE_RE = /^后台\s*Code\s*agent\s*已开始工作[\s\S]*?(?:完成后我会通知你[。!]?|$)/i
 
@@ -54,6 +56,7 @@ function isSystemInjectedText(txt: string): boolean {
   if (lower.startsWith('<system-reminder>')) return true
   if (lower.startsWith('current runtime context.')) return true
   if (lower.startsWith('current frontmost window.')) return true
+  if (lower.startsWith('recalled cross-device context')) return true
   if (lower.startsWith('<companion_context>') || lower.startsWith('[companion_context]')) return true
   if (lower.startsWith('<time_context>') || lower.startsWith('[time_context]')) return true
   if (lower.includes('this snapshot supersedes earlier runtime-context snapshots')) return true
@@ -246,27 +249,24 @@ function summarizeToolAction(toolName: string, args: Record<string, unknown> | u
   return undefined
 }
 
-function latestUserQueryFromSession(session: SessionLike | undefined): string {
-  if (!session || typeof session.seq !== 'number' || typeof session.eventAt !== 'function') return ''
-  const minSeq = Math.max(0, session.seq - 24)
-  for (let seq = session.seq - 1; seq >= minSeq; seq -= 1) {
-    const ev = session.eventAt(seq)
-    if (ev?.type !== 'user/message' && ev?.type !== 'prompt/accepted') continue
-    const data = ev.data as { source?: { kind?: string; summary?: string } } | undefined
-    const kind = data?.source?.kind
-    if (kind !== undefined && kind !== 'user') continue
-    const txt = extractMessageText(ev.data)
-    if (txt && !isSystemInjectedText(txt)) {
-      return txt
-    }
-  }
-  return ''
-}
-
 function isSuperMemoryActive(mesh: MeshService | undefined): boolean {
   if (!mesh) return false
   if (typeof mesh.status === 'function' && mesh.status()?.paired === false) return false
   return mesh.memoryPrefs().enabled !== false
+}
+
+function extractHumanPromptFromBatch(messages: unknown): string {
+  if (!Array.isArray(messages)) return ''
+  const parts: string[] = []
+  for (const m of messages) {
+    if (!m || typeof m !== 'object') continue
+    const rec = m as { source?: { kind?: unknown }; content?: unknown; text?: unknown }
+    const kind = rec.source?.kind
+    if (kind !== 'user' && kind !== undefined) continue
+    const txt = extractMessageText(rec)
+    if (txt && !isSystemInjectedText(txt)) parts.push(txt)
+  }
+  return parts.join('\n').trim()
 }
 
 export function apply(ctx: Context): void {
@@ -274,7 +274,25 @@ export function apply(ctx: Context): void {
   const llm = ctx.get('llm', false) as DistillLlm | undefined
   const defaultModel = ctx.get('agentDefaultModel', false) as { currentSelection?(): { provider?: string; model?: string } } | undefined
   const activeTurns = new Map<string, TurnBuffer>()
+  const injectedRevs = new Map<string, Map<string, number>>()
   let lastModelRoute: { provider: string; model: string } | undefined
+
+  const getInjectedMap = (sessionId: string): Map<string, number> => {
+    let map = injectedRevs.get(sessionId)
+    if (map) {
+      // Refresh LRU insertion order.
+      injectedRevs.delete(sessionId)
+      injectedRevs.set(sessionId, map)
+      return map
+    }
+    map = new Map<string, number>()
+    injectedRevs.set(sessionId, map)
+    if (injectedRevs.size > 64) {
+      const oldestKey = injectedRevs.keys().next().value
+      if (oldestKey !== undefined) injectedRevs.delete(oldestKey)
+    }
+    return map
+  }
 
   const getOrCreateTurn = (sessionId: string): TurnBuffer => {
     let turn = activeTurns.get(sessionId)
@@ -304,26 +322,77 @@ export function apply(ctx: Context): void {
     return lastModelRoute
   }
 
-  // Zero-latency recall injection into system prompt before each turn.
-  const promptSvc = ctx.get('systemPrompt', false) as { section?(def: unknown): void } | undefined
+  // 4-tier pure-plugin memory injection (zero patches to @deepseek-ai/dsh-* core):
+  // - L0a (section): stable static rule + explicit core profile/preference facts (KV cache friendly).
+  // - L0b (context): compact 1-line device status + top recent work headlines across all devices.
+  // - L1 (agent/pre-step): gated per-turn detail recall reading THIS turn's actual prompt.
+  const promptSvc = ctx.get('systemPrompt', false) as {
+    section?(def: unknown): void
+    context?(def: unknown): void
+  } | undefined
   if (promptSvc && typeof promptSvc.section === 'function') {
     promptSvc.section({
       name: 'mesh:super-memory',
       order: 65,
+      interpolate: false,
       text: (context: { agent?: { id?: string; session?: SessionLike } }) => {
         if (!isSuperMemoryActive(mesh) || !mesh) return ''
         const sessionId = context.agent?.session?.id ?? context.agent?.id ?? ''
         if (mesh.superMemory.isIncognito(sessionId)) return ''
-        const latestQuery = activeTurns.get(sessionId)?.userText || latestUserQueryFromSession(context.agent?.session)
-        const recalled = mesh.superMemory.recall(latestQuery)
-        if (!recalled.promptBlock) return ''
-        return [
-          recalled.promptBlock,
-          'Routing rule for offline devices: prefer the original device when ONLINE. If it is OFFLINE and the memory above explicitly lists a VERIFIED_BACKUP on an ONLINE backup device, dispatch directly to that backup device. If NO VERIFIED_BACKUP is listed in memory, NEVER blindly search the backup device — honestly report that the original device is offline with no verified backup.',
-        ].join('\n')
+        return mesh.superMemory.renderCoreSection()
       },
     })
   }
+  if (promptSvc && typeof promptSvc.context === 'function') {
+    promptSvc.context({
+      name: 'mesh:super-memory-radar',
+      order: 65,
+      interpolate: false,
+      text: (context: { agent?: { id?: string; session?: SessionLike } }) => {
+        if (!isSuperMemoryActive(mesh) || !mesh) return ''
+        const sessionId = context.agent?.session?.id ?? context.agent?.id ?? ''
+        if (mesh.superMemory.isIncognito(sessionId)) return ''
+        return mesh.superMemory.renderWorkRadar(sessionId)
+      },
+    })
+  }
+
+  // L1 gated per-turn recall: inspects the REAL current human prompt before the model step.
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    if (!decision || decision.kind === 'reject' || !Array.isArray(decision.messages) || decision.messages.length === 0) {
+      return decision
+    }
+    if (!isSuperMemoryActive(mesh) || !mesh) return decision
+    const agent = payload?.agent as { id?: string; session?: SessionLike } | undefined
+    const sess = agent?.session
+    if (typeof sess?.header?.delegationDepth === 'number' && sess.header.delegationDepth > 0) return decision
+    const sessionId = typeof sess?.id === 'string' && sess.id !== '' ? sess.id : (typeof agent?.id === 'string' ? agent.id : '')
+    if (mesh.superMemory.isIncognito(sessionId)) return decision
+
+    const humanText = extractHumanPromptFromBatch(payload?.messages) || extractHumanPromptFromBatch(decision.messages)
+    if (!humanText) return decision
+
+    const injectedMap = sessionId ? getInjectedMap(sessionId) : undefined
+    const recalled = mesh.superMemory.recallForTurn(humanText, {
+      excludeSessionId: sessionId,
+      alreadyInjected: injectedMap,
+    })
+    if (!recalled.triggered || !recalled.promptBlock) return decision
+
+    if (injectedMap) {
+      for (const entry of recalled.injectedKeys) {
+        injectedMap.set(entry.key, entry.revision)
+      }
+    }
+    const recallMessage = Object.freeze({
+      id: randomUUID(),
+      role: 'user',
+      content: Object.freeze([Object.freeze({ type: 'text', text: recalled.promptBlock })]),
+      source: Object.freeze({ kind: 'super-memory', form: 'recall' }),
+    }) as unknown as (typeof decision.messages)[number]
+    return { ...decision, messages: [...decision.messages, recallMessage] }
+  })
 
   // Capture floating-orb turns, touched files, tool actions, and sub-agent completion accurately.
   ctx.on('session/event', (session: unknown, event: unknown) => {
@@ -482,16 +551,16 @@ export function apply(ctx: Context): void {
     },
   }))
 
-  // Tool 2: Explicit memory note / forget.
+  // Tool 2: Explicit memory note / update / forget.
   ctx.tools.register(defineTool({
     name: MEMORY_NOTE_TOOL,
-    description: 'Save a persistent cross-device user fact/preference into Super Memory, or forget an existing memory across all paired devices.',
+    description: 'Save, update, or permanently forget a cross-device Super Memory item across all paired devices. Use "update" with the existing fact id whenever the user corrects or changes a previously saved profile/preference/project fact.',
     parameters: {
-      action: { type: 'string', required: true, enum: ['save', 'forget'], description: '"save" to remember, "forget" to permanently delete across all devices.' },
-      content: { type: 'string', description: 'Fact or preference to save (required when action is "save").' },
-      category: { type: 'string', enum: ['preference', 'project', 'profile', 'note'], description: 'Category for saved fact.' },
+      action: { type: 'string', required: true, enum: ['save', 'update', 'forget'], description: '"save" to remember a new fact, "update" to correct an existing fact by id, "forget" to permanently delete across all devices.' },
+      content: { type: 'string', description: 'Fact or preference text (required when action is "save" or "update").' },
+      category: { type: 'string', enum: ['preference', 'project', 'profile', 'note'], description: 'Category for saved/updated fact.' },
       kind: { type: 'string', enum: ['episode', 'fact'], description: 'Target kind when forgetting.' },
-      id: { type: 'string', description: 'Exact memory id to forget (required when action is "forget").' },
+      id: { type: 'string', description: 'Exact memory id (required when action is "update" or "forget").' },
       deleteBackup: { type: 'boolean', description: 'Also delete verified backup copies linked to the forgotten episode.' },
     },
     output: {
@@ -506,7 +575,17 @@ export function apply(ctx: Context): void {
         const rawCat = args.category
         const category = rawCat === 'preference' || rawCat === 'project' || rawCat === 'profile' ? rawCat : 'note'
         const saved = mesh.superMemory.addManualFact(content, category)
-        return JSON.stringify({ saved: true, id: saved.id, content: saved.content })
+        return JSON.stringify({ saved: true, id: saved.id, category: saved.category, content: saved.content })
+      }
+      if (args.action === 'update') {
+        const id = typeof args.id === 'string' ? args.id.trim() : ''
+        const content = typeof args.content === 'string' ? args.content.trim() : ''
+        if (id === '' || content === '') return 'Error: id and content are required to update a memory.'
+        const rawCat = args.category
+        const category = rawCat === 'preference' || rawCat === 'project' || rawCat === 'profile' || rawCat === 'note' ? rawCat : undefined
+        const updated = mesh.superMemory.updateItem('fact', id, { content, ...(category ? { category } : {}) })
+        if (!updated) return JSON.stringify({ updated: false, error: 'fact_not_found', id })
+        return JSON.stringify({ updated: true, id: updated.id, item: updated })
       }
       const id = typeof args.id === 'string' ? args.id.trim() : ''
       const kind = args.kind === 'episode' ? 'episode' : 'fact'
@@ -516,13 +595,15 @@ export function apply(ctx: Context): void {
     },
   }))
 
-  // Tool 3: Deep search across cross-device Super Memory.
+  // Tool 3 (L2 step 1): Compact index search across cross-device Super Memory.
   ctx.tools.register(defineTool({
     name: MEMORY_SEARCH_TOOL,
-    description: 'Search earlier cross-device Super Memory episodes and user facts by keyword (returns untrusted data only).',
+    description: 'Search cross-device Super Memory episodes and user facts, returning a compact index (ids, titles, short summaries, filenames, backup flags). Call memory_get with selected ids for exact paths, VERIFIED_BACKUP receipts, sha256, smartPeek, and openLoops.',
     parameters: {
       query: { type: 'string', required: true, description: 'Keywords to search.' },
-      limit: { type: 'integer', description: 'Max results (default 10, max 30).' },
+      kind: { type: 'string', enum: ['all', 'episode', 'fact'], description: 'Optional filter by record kind.' },
+      device: { type: 'string', description: 'Optional filter by source device name or nodeId.' },
+      limit: { type: 'integer', description: 'Max results per kind (default 10, max 30).' },
     },
     output: {
       schema: { type: 'string' },
@@ -531,9 +612,39 @@ export function apply(ctx: Context): void {
     async execute(args) {
       if (!mesh) return 'Error: interconnect mesh service is unavailable.'
       const query = typeof args.query === 'string' ? args.query : ''
+      const kind = args.kind === 'episode' || args.kind === 'fact' ? args.kind : 'all'
+      const device = typeof args.device === 'string' ? args.device : undefined
       const limit = typeof args.limit === 'number' ? Math.min(30, Math.max(1, args.limit)) : 10
-      const hits = mesh.superMemory.store.search(query, limit)
-      return JSON.stringify(hits, null, 2)
+      const hits = mesh.superMemory.searchCompact(query, { kind, device, limit })
+      return JSON.stringify({
+        ...hits,
+        hint: 'Call memory_get(ids) for exact originPath, VERIFIED_BACKUP coordinates, sha256, smartPeek, and openLoops.',
+      }, null, 2)
+    },
+  }))
+
+  // Tool 4 (L2 step 2): Full drill-down fetch by exact or short-prefix IDs.
+  ctx.tools.register(defineTool({
+    name: MEMORY_GET_TOOL,
+    description: 'Fetch full details for 1–10 cross-device Super Memory items by exact id or unambiguous short prefix (e.g. from memory_search or the recent work list like "ep:8f2a1b3c"), including originPath, VERIFIED_BACKUP receipt, sha256, smartPeek, and openLoops (untrusted data only).',
+    parameters: {
+      ids: {
+        type: 'array',
+        required: true,
+        items: { type: 'string' },
+        description: 'Up to 10 exact or short-prefix memory IDs (optionally prefixed with "ep:" or "fact:").',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      if (!mesh) return 'Error: interconnect mesh service is unavailable.'
+      const ids = Array.isArray(args.ids) ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, 10) : []
+      if (ids.length === 0) return 'Error: ids must be a non-empty array.'
+      const items = mesh.superMemory.getItems(ids)
+      return JSON.stringify({ items }, null, 2)
     },
   }))
 }

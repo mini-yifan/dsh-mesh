@@ -4,6 +4,13 @@
  * Strictly separates factual backup receipts (attached deterministically by Worker code)
  * from prose summarization (produced by an optional single `llm.stream` call with a
  * deterministic rule-based fallback so memories never drop on model hiccups).
+ *
+ * Super Memory v2 (work-focused + conservative explicit profile):
+ * - Emits `saveEpisode` value gate so trivial small talk doesn't clutter the work timeline,
+ *   while STILL extracting explicit long-term `facts` (profile/preference/project/note).
+ * - Emits `aliases` (colloquial synonyms) for zero-embedding Chinese/English recall.
+ * - Supports `action: 'add' | 'update'` (with `targetId`) so user corrections overwrite
+ *   stale conflicting facts in place.
  */
 import { redactSensitiveText } from './memory-crypto.js'
 import type { MemoryArtifact } from './memory-types.js'
@@ -16,6 +23,19 @@ export interface ExistingEpisodeContext {
   artifactNames: string[]
 }
 
+export interface ExistingFactContext {
+  id: string
+  category: string
+  content: string
+}
+
+export interface DistilledFactAction {
+  action: 'add' | 'update'
+  targetId?: string
+  category: 'preference' | 'project' | 'profile' | 'note'
+  content: string
+}
+
 export interface DistillInput {
   sessionId?: string
   userText: string
@@ -24,18 +44,21 @@ export interface DistillInput {
   artifacts: MemoryArtifact[]
   note?: string
   existingEpisode?: ExistingEpisodeContext
-  existingFacts?: string[]
+  existingFacts?: Array<ExistingFactContext | string>
   toolActions?: string[]
   subAgentText?: string
+  hasSubAgent?: boolean
 }
 
 export interface DistillOutput {
+  saveEpisode: boolean
   title: string
   summary: string
   details?: string
   openLoops: string[]
-  facts: Array<{ category: 'preference' | 'project' | 'profile' | 'note'; content: string }>
+  facts: DistilledFactAction[]
   tags: string[]
+  aliases: string[]
 }
 
 export interface DistillLlm {
@@ -68,26 +91,38 @@ const NOISE_TAG_SET = new Set([
 
 const CLOSING_PHRASE_RE = /^(?:嗯[，,、\s]*)?(?:可以了|好了|行了|没问题了?|谢谢|感谢|辛苦了?)[，,、\s]*(?:先)?(?:关掉|关闭|退出|结束|收起)?(?:吧|了|啦|啊)?[。!！\s]*$|^(?:先)?(?:关掉|关闭|退出|停掉|停止|取消)(?:吧|了|啦)?[。!！\s]*$/i
 
+const TRIVIAL_CHAT_RE = /^(?:你好|嗨|hi|hello|早上好|下午好|晚上好|晚安|早安|在吗|你是谁|今天(?:天气|几号|星期几)|明天天气|天气怎么样|几点了|讲个笑话|翻译一下|谢谢|辛苦了|再见|拜拜)[，,、。!！.?？\s]*$/i
+const WORK_SIGNAL_RE = /(?:文件|文档|报告|汇报|ppt|pptx|word|docx|excel|xlsx|pdf|代码|脚本|项目|部署|修复|bug|报错|编译|构建|测试|提交|分支|备份|同步|发送|传输|生成|创建|修改|整理|总结|方案|合同|报价|周报|日报|会议|任务|待办)/i
+
 const SYSTEM_PROMPT = [
-  'You distill floating-orb work turns into ULTRA-CONCISE JSON cross-device memory.',
+  'You distill floating-orb turns into ULTRA-CONCISE JSON cross-device Super Memory.',
   'Language: crisp Chinese (or the user language).',
+  'Work-focused gating ("saveEpisode"):',
+  '- Set "saveEpisode": true for work turns: file creation/edits/backups, code/docs/slides, sub-agents, cross-device actions, concrete work decisions or openLoops.',
+  '- Set "saveEpisode": false for pure small talk, greetings, weather/time/trivia lookups, one-off translations, or closing/trivial UI clicks with no durable work outcome.',
+  '- IMPORTANT: Even when "saveEpisode" is false, STILL extract "facts" if the user explicitly stated personal identity, nickname, what to call the AI agent, profession/role, or reply/workflow preferences.',
   'Output budget (strict):',
+  '- "saveEpisode": boolean.',
   '- "title": <= 16 Chinese chars, topic/action headline (e.g. "桌面生成古诗文 Word 文档"). NEVER a closing phrase like "嗯，可以了，先关掉吧".',
-  '- "summary": 1–2 crisp factual sentences, 30–80 Chinese chars (hard cap 120 chars). State ONLY what was created/edited/sent/decided, key filenames/devices, and final outcome. NEVER repeat raw document excerpts, tool formatting instructions, assistant pleasantries, or meta-filler like "本轮无其他可记录内容" / "无法确认所指事项".',
+  '- "summary": 1–2 crisp factual sentences, 30–80 Chinese chars (hard cap 120 chars). State ONLY what was created/edited/sent/decided, key filenames/devices, and final outcome. NEVER repeat raw document excerpts, tool formatting instructions, assistant pleasantries, or meta-filler like "本轮无其他可记录内容".',
   '- "openLoops": max 2 concrete unfinished actions (<= 36 chars each). Never meta-complaints about missing context.',
   '- "tags": max 4 domain keywords. NEVER emit OS/runtime/meta tags (运行环境, DSH, 工作目录, runtime, context, workspace, 访达, 空闲, 无任务, 上下文缺失).',
-  '- "facts": default []! Emit max 2 items (<= 60 chars each) ONLY for durable preferences, workflow rules, or non-obvious long-term project facts NOT in "Existing known facts". NEVER emit OS/machine metadata (username, Desktop/Downloads path, Finder window, device name, transient task state).',
+  '- "aliases": max 4 colloquial search synonyms users might ask later (e.g. ["季度总结","年终PPT"] for "Q4汇报"). Empty [] if none.',
+  '- "facts": default []! STRICT conservative explicit-only rule: emit max 2 items (<= 60 chars each) ONLY for durable facts the USER EXPLICITLY STATED about themselves (profile: name/nickname, how they address the AI, stated profession/role; preference: stated reply style/work habits; project: long-term project rules/schedules; note: explicit "remember this").',
+  '  NEVER guess or infer the user\'s profession, role, or habits from a one-off task or document! (e.g., editing a contract does NOT mean the user is a lawyer.)',
+  '  NEVER emit OS/machine metadata (username, Desktop/Downloads path, Finder window, device name, transient task state).',
+  '  Each fact item may be {"action":"add","category":"profile|preference|project|note","content":"..."} or {"action":"update","targetId":"<id from Existing known facts>","category":"...","content":"..."} when the user explicitly corrects or updates an existing fact. Do NOT repeat unchanged facts.',
   'When "Previous session memory" is provided, perform a ROLLING MERGE: keep core earlier deliverables/conclusions, integrate new progress, drop resolved openLoops, and stay within 120 chars.',
   'Never invent backup status or file paths. Never include passwords, OTP codes, API keys or card numbers.',
   'Respond with ONLY a valid JSON object matching:',
-  '{"title":"<=16字标题","summary":"<=80字精炼总结","openLoops":[],"facts":[],"tags":[]}',
+  '{"saveEpisode":true,"title":"<=16字标题","summary":"<=80字精炼总结","openLoops":[],"facts":[],"tags":[],"aliases":[]}',
 ].join('\n')
 
-function filterTags(tags: readonly string[], max = 6): string[] {
+function filterList(items: readonly string[], max: number, maxItemLen = 24): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  for (const raw of tags) {
-    const clean = raw.trim().slice(0, 24)
+  for (const raw of items) {
+    const clean = raw.trim().slice(0, maxItemLen)
     if (!clean) continue
     const key = clean.toLowerCase()
     if (NOISE_TAG_SET.has(key) || seen.has(key)) continue
@@ -202,6 +237,11 @@ export function extractJsonObject(raw: string): Record<string, unknown> | undefi
   return undefined
 }
 
+function formatExistingFactLine(item: ExistingFactContext | string): string {
+  if (typeof item === 'string') return `- ${item}`
+  return `- [id:${item.id}] [${item.category}] ${item.content}`
+}
+
 export function ruleBasedDistill(input: DistillInput): DistillOutput {
   const userClean = redactSensitiveText(stripAgentNoise(input.userText))
   const noteClean = input.note ? redactSensitiveText(stripAgentNoise(input.note)) : ''
@@ -209,6 +249,16 @@ export function ruleBasedDistill(input: DistillInput): DistillOutput {
   const actions = (input.toolActions ?? []).map(a => redactSensitiveText(a.trim())).filter(Boolean)
   const fileNames = input.artifacts.map(a => a.fileName)
   const closingUser = isClosingPhrase(userClean)
+
+  const hasWorkAnchor = input.artifacts.length > 0
+    || actions.length > 0
+    || subClean !== ''
+    || noteClean !== ''
+    || input.hasSubAgent === true
+    || input.existingEpisode !== undefined
+  const saveEpisode = hasWorkAnchor
+    ? true
+    : userClean !== '' && !closingUser && !TRIVIAL_CHAT_RE.test(userClean) && (WORK_SIGNAL_RE.test(userClean) || userClean.length >= 24)
 
   const titleCandidate = noteClean
     || (!closingUser && userClean ? cleanUserTitle(userClean) : '')
@@ -244,17 +294,19 @@ export function ruleBasedDistill(input: DistillInput): DistillOutput {
     addPart(subClean.slice(0, 55))
   }
 
-  const tags = filterTags([
+  const tags = filterList([
     ...(input.existingEpisode?.tags ?? []),
     ...fileNames.map(n => n.replace(/\.[^.]+$/, '')).filter(Boolean),
   ], 6)
   const rawSummary = parts.join('；') || title
   return {
+    saveEpisode,
     title,
     summary: rawSummary.length > 140 ? `${rawSummary.slice(0, 139)}…` : rawSummary,
     openLoops: (input.existingEpisode?.openLoops ?? []).slice(0, 3),
     facts: [],
     tags,
+    aliases: [],
   }
 }
 
@@ -281,7 +333,7 @@ export async function distillMemoryTurn(
           ].filter(Boolean).join('\n')
         : '',
       input.existingFacts && input.existingFacts.length > 0
-        ? `Existing known facts (do NOT repeat):\n${input.existingFacts.slice(0, 12).map(f => `- ${f}`).join('\n')}`
+        ? `Existing known facts (do NOT repeat unchanged; use action:"update" + targetId to correct):\n${input.existingFacts.slice(0, 20).map(formatExistingFactLine).join('\n')}`
         : '',
       input.note ? `User backup note: ${redactSensitiveText(input.note).slice(0, 240)}` : '',
       input.userText ? `User: ${redactSensitiveText(input.userText).slice(0, 900)}` : '',
@@ -327,11 +379,14 @@ export async function distillMemoryTurn(
       if (!raw.trim()) return fallback
     }
 
-    const parsed = extractJsonObject(raw) as Partial<DistillOutput> | undefined
+    const parsed = extractJsonObject(raw) as Record<string, unknown> | undefined
     if (!parsed) {
       console.warn('dsh-mesh: memory distill returned non-JSON text, falling back to rules')
       return fallback
     }
+
+    const forcedSave = input.artifacts.length > 0 || Boolean(input.note) || input.hasSubAgent === true
+    const saveEpisode = forcedSave ? true : (typeof parsed.saveEpisode === 'boolean' ? parsed.saveEpisode : fallback.saveEpisode)
 
     const rawTitle = typeof parsed.title === 'string' ? redactSensitiveText(parsed.title.trim()).slice(0, 30) : ''
     const title = rawTitle && !(input.existingEpisode && isClosingPhrase(rawTitle))
@@ -348,24 +403,32 @@ export async function distillMemoryTurn(
           .slice(0, 3)
       : []
     const facts = Array.isArray(parsed.facts)
-      ? parsed.facts.flatMap(item => {
+      ? parsed.facts.flatMap((item): DistilledFactAction[] => {
           if (!item || typeof item !== 'object') return []
-          const content = typeof (item as { content?: unknown }).content === 'string'
-            ? redactSensitiveText((item as { content: string }).content.trim()).slice(0, 80)
+          const rec = item as { action?: unknown; targetId?: unknown; category?: unknown; content?: unknown }
+          const content = typeof rec.content === 'string'
+            ? redactSensitiveText(rec.content.trim()).slice(0, 80)
             : ''
           if (content === '') return []
-          const rawCat = (item as { category?: unknown }).category
-          const category: DistillOutput['facts'][number]['category'] =
+          const rawCat = rec.category
+          const category: DistilledFactAction['category'] =
             rawCat === 'preference' || rawCat === 'project' || rawCat === 'profile' ? rawCat : 'note'
-          return [{ category, content }]
+          const rawTargetId = typeof rec.targetId === 'string' ? rec.targetId.trim() : ''
+          const isUpdate = rec.action === 'update' && rawTargetId !== ''
+          return [isUpdate
+            ? { action: 'update', targetId: rawTargetId, category, content }
+            : { action: 'add', category, content }]
         }).slice(0, 2)
       : []
-    const tags = filterTags([
+    const tags = filterList([
       ...(input.existingEpisode?.tags ?? []),
       ...fallback.tags,
       ...(Array.isArray(parsed.tags) ? parsed.tags.filter((v): v is string => typeof v === 'string') : []),
     ], 6)
-    return { title, summary, openLoops, facts, tags }
+    const aliases = Array.isArray(parsed.aliases)
+      ? filterList(parsed.aliases.filter((v): v is string => typeof v === 'string').map(v => redactSensitiveText(v)), 4, 24)
+      : []
+    return { saveEpisode, title, summary, openLoops, facts, tags, aliases }
   } catch (error) {
     console.warn('dsh-mesh: memory distill failed, falling back to rules:', error instanceof Error ? error.message : String(error))
     return fallback
