@@ -279,6 +279,23 @@ export function registerMeshRoutes(
             String(input.text ?? ''),
           )); return
         }
+        const remoteInputStatus = /^\/remote-input\/([^/]+)\/status$/.exec(path)
+        if (method === 'GET' && remoteInputStatus !== null) {
+          json(res, 200, await service.remoteInputStatus(decodeURIComponent(remoteInputStatus[1]!)))
+          return
+        }
+        const remoteInputSend = /^\/remote-input\/([^/]+)$/.exec(path)
+        if (method === 'POST' && remoteInputSend !== null) {
+          const input = record(await body(req))
+          if (!Array.isArray(input.events)) {
+            throw new MeshError('invalid_message', 'events array is required.', 400)
+          }
+          json(res, 200, await service.sendRemoteInput(
+            decodeURIComponent(remoteInputSend[1]!),
+            input.events as never,
+          ))
+          return
+        }
         const createSession = /^\/sessions\/([^/]+)\/create$/.exec(path)
         if (method === 'POST' && createSession !== null) {
           const input = record(await body(req))

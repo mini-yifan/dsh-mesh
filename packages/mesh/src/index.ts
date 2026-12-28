@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { SafeLogger } from 'ds-harness-remote/internal'
+import { SafeLogger, type RemoteInputHandler } from 'ds-harness-remote/internal'
 import { Config, resolveMeshConfig, type MeshConfig } from './config.js'
 import { MeshHost } from './host.js'
 import { MeshService } from './service.js'
@@ -41,6 +41,11 @@ export function apply(ctx: Context, entry: MeshConfig | undefined = undefined): 
         selfNodeId: () => service.selfNodeId(),
         selfDeviceName: () => service.selfDeviceName(),
         config: () => service.backupHostConfig(),
+      },
+      remoteInput: () => {
+        if (!service.prefs().allowIncoming) return undefined
+        const provider = runtimeContext.get('orbRemoteInput', false) as RemoteInputHandler | undefined
+        return provider !== undefined && typeof provider.apply === 'function' ? provider : undefined
       },
     })
     try {

@@ -18,7 +18,11 @@ import type { ResolvedMeshConfig } from './config.js'
 import { MeshAuditLog, type MeshAuditEntry, type MeshAuditInput, type MeshAuditQuery } from './audit-log.js'
 import {
   DIRECT_EXEC_CAPABILITY, DIRECT_FS_CAPABILITY, EXEC_METHOD,
-  RemoteFsBridge, RemoteExecBridge, BackupHostBridge, type FsMethod, type BackupHostConfig,
+  REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
+  remoteInputSendParams,
+  RemoteFsBridge, RemoteExecBridge, BackupHostBridge,
+  type FsMethod, type BackupHostConfig,
+  type RemoteInputEvent, type RemoteInputSendResult, type RemoteInputStatusResult,
 } from 'ds-harness-remote/internal'
 import { SuperMemoryManager, type MailboxTransport } from './super-memory-manager.js'
 import { defaultBackupPrefs, defaultMemoryPrefs, type BackupPrefs, type MemoryListQuery, type MemoryPrefs } from './memory-types.js'
@@ -63,6 +67,25 @@ import type {
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+
+function rpcErrorCode(error: unknown): string | undefined {
+  if (error === null || typeof error !== 'object') return undefined
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' ? code : undefined
+}
+
+function mapRemoteInputRpcError(error: unknown): MeshError {
+  if (error instanceof MeshError) return error
+  const code = rpcErrorCode(error)
+  const message = error instanceof Error ? error.message : 'Remote input request failed.'
+  if (code === 'PERMISSION_DENIED') return new MeshError('permission_denied', message, 403)
+  if (code === 'FEATURE_NOT_SUPPORTED' || code === 'METHOD_NOT_FOUND') {
+    return new MeshError('unsupported', message, 501)
+  }
+  if (code === 'RATE_LIMITED') return new MeshError('rate_limited', message, 429)
+  if (code === 'INVALID_MESSAGE') return new MeshError('invalid_message', message, 400)
+  return new MeshError(code?.toLowerCase() ?? 'remote_input_failed', message, 502)
+}
 
 const SESSION_TIMEOUT_MS = 5 * 60_000
 /** How often persisted running tasks are checked against their remote Session. */
@@ -740,6 +763,89 @@ export class MeshService {
   async execCall<T = unknown>(nodeId: string, params: unknown, signal?: AbortSignal): Promise<T> {
     const client = await this.secureClientFor(nodeId, DIRECT_EXEC_CAPABILITY)
     return await client.rpc(EXEC_METHOD, params, signal) as T
+  }
+
+  /** Probe whether a paired desktop supports remote touchpad/keyboard input. */
+  async remoteInputStatus(nodeId: string): Promise<RemoteInputStatusResult & { transport: string }> {
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('peer_offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('peer_offline', 'The target device has no active secure connection.', 503)
+    }
+    const transport = this.transportModeFor(nodeId) ?? 'Relay'
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number },
+    ) => Promise<unknown>
+    try {
+      const result = await rpc(REMOTE_INPUT_STATUS_METHOD, {}, undefined, { timeoutMs: 5000 }) as Partial<RemoteInputStatusResult> | null
+      return {
+        supported: result?.supported === true,
+        platform: typeof result?.platform === 'string' && result.platform !== '' ? result.platform : peer.node.platform,
+        accessibilityGranted: result?.accessibilityGranted === true,
+        ...(typeof result?.reason === 'string' ? { reason: result.reason } : {}),
+        transport,
+      }
+    } catch (error) {
+      const code = rpcErrorCode(error)
+      if (code === 'METHOD_NOT_FOUND' || code === 'FEATURE_NOT_SUPPORTED') {
+        return {
+          supported: false,
+          platform: peer.node.platform,
+          accessibilityGranted: false,
+          reason: code === 'METHOD_NOT_FOUND' ? 'upgrade_required' : 'unavailable',
+          transport,
+        }
+      }
+      throw mapRemoteInputRpcError(error)
+    }
+  }
+
+  /** Send a coalesced batch of remote mouse/scroll/key/text input events to a paired desktop. */
+  async sendRemoteInput(
+    nodeId: string,
+    events: readonly RemoteInputEvent[],
+  ): Promise<RemoteInputSendResult & { transport: string }> {
+    const parsed = remoteInputSendParams.safeParse({ events })
+    if (!parsed.success) {
+      throw new MeshError('invalid_message', 'Remote input events payload is invalid.', 400)
+    }
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('peer_offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('peer_offline', 'The target device has no active secure connection.', 503)
+    }
+    const transport = this.transportModeFor(nodeId) ?? 'Relay'
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number },
+    ) => Promise<unknown>
+    try {
+      const result = await rpc(
+        REMOTE_INPUT_SEND_METHOD,
+        { events: parsed.data.events },
+        undefined,
+        { timeoutMs: 4000 },
+      ) as Partial<RemoteInputSendResult> | null
+      return {
+        ok: true,
+        applied: typeof result?.applied === 'number' ? result.applied : parsed.data.events.length,
+        ...(typeof result?.warning === 'string' ? { warning: result.warning } : {}),
+        transport,
+      }
+    } catch (error) {
+      throw mapRemoteInputRpcError(error)
+    }
   }
 
   /** Best-effort capability check used to opt into fast parallel binary FS paths. */

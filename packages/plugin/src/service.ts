@@ -18,6 +18,7 @@ import { RemoteFsBridge } from './remote-fs-bridge.js'
 import { RemoteExecBridge } from './remote-exec-bridge.js'
 import { BackupHostBridge, type BackupHostConfig } from './backup-host-bridge.js'
 import type { MemoryRpcMethod } from './memory-backup-contract.js'
+import { REMOTE_INPUT_CAPABILITY, type RemoteInputHandler } from './remote-input-contract.js'
 import { DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 import { RemoteFileViewerBridge, type FileViewerHostServiceLike } from './file-viewer-bridge.js'
 import {
@@ -101,6 +102,8 @@ export interface DirectAccessHostConfig {
     selfDeviceName: () => string
     config: () => BackupHostConfig
   }
+  /** Optional desktop remote-input provider (resolved dynamically from Cordis). */
+  remoteInput?: () => RemoteInputHandler | undefined
 }
 
 export class HostPluginRuntime {
@@ -264,6 +267,7 @@ export class HostPluginRuntime {
         remoteExec,
         backupHost,
         memoryRpc,
+        this.directAccess?.remoteInput,
       )
     }, this.logger)
     if (config.serverUrl !== undefined) {
@@ -628,6 +632,7 @@ export class HostPluginRuntime {
   private hostCapabilities(): string[] {
     const capabilities: string[] = ['workspace.upload.v1']
     if (this.directAccess !== undefined) capabilities.push(DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY)
+    if (this.directAccess?.remoteInput?.() !== undefined) capabilities.push(REMOTE_INPUT_CAPABILITY)
     if (this.loopbackPorts.length > 0) capabilities.push('loopback.http-ws.v1')
     if (this.localGateway?.supportsCarrier === true) {
       capabilities.push(

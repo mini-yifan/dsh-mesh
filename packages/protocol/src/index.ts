@@ -211,6 +211,8 @@ export const rpcMethods = [
   'mesh.fs.move',
   'mesh.fs.delete',
   'mesh.exec.run',
+  'mesh.input.status',
+  'mesh.input.send',
 ] as const
 
 export const remoteEvents = [

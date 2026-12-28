@@ -25,6 +25,15 @@ import {
   BACKUP_BINARY_CAPABILITY, BACKUP_RPC_METHODS, BACKUP_TRANSFER_CAPABILITY,
   MEMORY_RPC_METHODS, MEMORY_SYNC_CAPABILITY, type BackupRpcMethod, type MemoryRpcMethod,
 } from './memory-backup-contract.js'
+import {
+  REMOTE_INPUT_CAPABILITY,
+  REMOTE_INPUT_METHODS,
+  REMOTE_INPUT_SEND_METHOD,
+  REMOTE_INPUT_STATUS_METHOD,
+  remoteInputSendParams,
+  remoteInputStatusParams,
+  type RemoteInputHandler,
+} from './remote-input-contract.js'
 
 export { RpcError } from './safe-error.js'
 
@@ -71,6 +80,7 @@ const apiMethods = new Set([
   EXEC_METHOD,
   ...MEMORY_RPC_METHODS,
   ...BACKUP_RPC_METHODS,
+  ...REMOTE_INPUT_METHODS,
 ])
 
 export const HOST_CAPABILITIES = [
@@ -88,6 +98,7 @@ export const HOST_CAPABILITIES = [
   MEMORY_SYNC_CAPABILITY,
   BACKUP_TRANSFER_CAPABILITY,
   BACKUP_BINARY_CAPABILITY,
+  REMOTE_INPUT_CAPABILITY,
 ] as const
 
 export class RpcRouter {
@@ -110,6 +121,7 @@ export class RpcRouter {
     private readonly remoteExec?: RemoteExecBridge,
     private readonly backupHost?: BackupHostBridge,
     private readonly memoryRpc?: (method: MemoryRpcMethod, params: unknown) => Promise<unknown>,
+    private readonly remoteInput?: () => RemoteInputHandler | undefined,
   ) {}
 
   async closePeerStreams(): Promise<void> {
@@ -121,6 +133,7 @@ export class RpcRouter {
       this.workspaceUpload?.closeAll(),
       Promise.resolve(this.remoteFs?.closeAll()),
       Promise.resolve(this.backupHost?.closeAll()),
+      Promise.resolve(this.remoteInput?.()?.releaseAll()).catch(() => undefined),
     ])
   }
 
@@ -144,11 +157,18 @@ export class RpcRouter {
       const subMethod = typeof (request.payload.params as Record<string, unknown> | undefined)?.method === 'string'
         ? String((request.payload.params as Record<string, unknown>).method)
         : undefined
-      this.logger?.info('host rpc ok', {
-        method: request.payload.method,
-        ...(subMethod ? { subMethod } : {}),
-        durationMs: Math.round(performance.now() - startedAt),
-      })
+      if (request.payload.method === REMOTE_INPUT_SEND_METHOD) {
+        this.logger?.debug('host rpc ok', {
+          method: request.payload.method,
+          durationMs: Math.round(performance.now() - startedAt),
+        })
+      } else {
+        this.logger?.info('host rpc ok', {
+          method: request.payload.method,
+          ...(subMethod ? { subMethod } : {}),
+          durationMs: Math.round(performance.now() - startedAt),
+        })
+      }
       if (
         result !== null
         && typeof result === 'object'
@@ -288,7 +308,44 @@ export class RpcRouter {
         }
         return this.backupHost.call(method as BackupRpcMethod, params, binaryPayload)
       }
+      case REMOTE_INPUT_STATUS_METHOD: {
+        remoteInputStatusParams.parse(params ?? {})
+        const handler = this.remoteInput?.()
+        if (handler === undefined) {
+          return {
+            supported: false,
+            platform: process.platform,
+            accessibilityGranted: false,
+            reason: 'unavailable',
+          }
+        }
+        return handler.status()
+      }
+      case REMOTE_INPUT_SEND_METHOD: {
+        return this.invokeRemoteInputSend(params)
+      }
       default: throw new RpcError('METHOD_NOT_FOUND', 'The requested method does not exist.')
+    }
+  }
+
+  private async invokeRemoteInputSend(params: unknown): Promise<unknown> {
+    const parsed = remoteInputSendParams.parse(params)
+    const handler = this.remoteInput?.()
+    if (handler === undefined) {
+      throw new RpcError('FEATURE_NOT_SUPPORTED', 'Remote input is unavailable on this Host.')
+    }
+    try {
+      return await handler.apply(parsed.events)
+    } catch (error: unknown) {
+      if (error instanceof RpcError) throw error
+      const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : undefined
+      const message = error instanceof Error ? error.message : 'Remote input failed.'
+      if (code === 'PERMISSION_DENIED' || code === 'FEATURE_NOT_SUPPORTED' || code === 'INVALID_MESSAGE') {
+        throw new RpcError(code, message)
+      }
+      throw error
     }
   }
 
