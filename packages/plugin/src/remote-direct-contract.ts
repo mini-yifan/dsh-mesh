@@ -40,6 +40,7 @@ export interface FsRoot {
   path: string
   exists: boolean
   writable: boolean
+  isDefaultReceiveDir?: boolean
 }
 
 export type AndroidStorageStatus = 'granted_mounted' | 'permission_denied' | 'restart_required'

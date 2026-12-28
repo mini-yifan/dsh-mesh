@@ -1,6 +1,7 @@
 import {
   ClientConnection,
   ClientServerApi,
+  DROP_RECEIVE_CAPABILITY,
   IdentityStore,
   RemoteTypertGateway,
   SafeLogger,
@@ -28,6 +29,8 @@ export interface PeerEntry {
    */
   serverOnline?: boolean
   retryTimer?: ReturnType<typeof setTimeout>
+  lastCapProbeAt?: number
+  capProbing?: boolean
 }
 
 const RECONNECT_DELAY_MS = 15_000
@@ -130,6 +133,9 @@ export class MeshPeers {
         existing.node = { ...existing.node, ...node, online: existing.status === 'online' }
         existing.serverOnline = device.online
         if (device.online === true && existing.status === 'offline') void this.connect(existing)
+        else if (existing.status === 'online' && existing.remote?.client !== undefined && Date.now() - (existing.lastCapProbeAt ?? 0) > 15_000) {
+          void this.probeCapabilities(existing, existing.remote.client)
+        }
       }
     }
     for (const [nodeId, entry] of this.entries) {
@@ -180,11 +186,13 @@ export class MeshPeers {
       entry.status = 'online'
       entry.node = { ...entry.node, online: true }
       this.onPeerOnline?.(entry.node.nodeId)
+      void this.probeCapabilities(entry, remote.client)
       remote.client.onClose(() => {
         if (entry.remote !== remote || this.closed) return
         entry.status = 'offline'
         entry.remote = undefined
         entry.gateway = undefined
+        entry.node = { ...entry.node, online: false, capabilities: undefined, supportsDrop: false }
         this.scheduleReconnect(entry)
       })
       this.logger.info('mesh peer connected', { nodeId: entry.node.nodeId, deviceId: entry.node.hostDeviceId })
@@ -201,6 +209,48 @@ export class MeshPeers {
         serverReportsOnline: entry.serverOnline,
       })
       this.scheduleReconnect(entry)
+    }
+  }
+
+  /** Non-blockingly re-probe capabilities for online peers whose probe is older than `minIntervalMs`. */
+  refreshOnlineCapabilities(minIntervalMs = 5_000): void {
+    if (this.closed) return
+    const now = Date.now()
+    for (const entry of this.entries.values()) {
+      if (entry.status !== 'online' || entry.remote?.client === undefined) continue
+      if (entry.capProbing) continue
+      if (now - (entry.lastCapProbeAt ?? 0) < minIntervalMs) continue
+      void this.probeCapabilities(entry, entry.remote.client)
+    }
+  }
+
+  private async probeCapabilities(
+    entry: PeerEntry,
+    client: Awaited<ReturnType<ClientConnection['connect']>>['client'],
+  ): Promise<void> {
+    if (entry.capProbing) return
+    entry.capProbing = true
+    entry.lastCapProbeAt = Date.now()
+    try {
+      const value = await client.rpc<{ capabilities?: unknown }>('harness.transport.describe', {}, AbortSignal.timeout(8_000))
+      if (this.closed || entry.remote?.client !== client) return
+      const caps = Array.isArray(value?.capabilities)
+        ? value.capabilities.filter((c): c is string => typeof c === 'string')
+        : []
+      entry.node = {
+        ...entry.node,
+        capabilities: caps,
+        supportsDrop: caps.includes(DROP_RECEIVE_CAPABILITY),
+      }
+    } catch {
+      if (this.closed || entry.remote?.client !== client) return
+      entry.node = {
+        ...entry.node,
+        capabilities: [],
+        supportsDrop: false,
+      }
+    } finally {
+      entry.capProbing = false
     }
   }
 

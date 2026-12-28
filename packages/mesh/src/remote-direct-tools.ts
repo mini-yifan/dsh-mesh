@@ -13,8 +13,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { existsSync } from 'node:fs'
-import { basename } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { basename, posix, win32 } from 'node:path'
 import {
   DIRECT_FILE_MAX_BYTES, DIRECT_FS_FAST_CAPABILITY, FS_CHUNK_BYTES,
   FS_FAST_CHUNK_MAX_BYTES, FS_RELAY_FAST_CHUNK_BYTES, IMAGE_READ_MAX_BYTES,
@@ -390,10 +390,10 @@ export function apply(ctx: Context): void {
    * raw exceptions. */
   const statOrThrow = async (
     node: MeshNode, path: string, purpose: string, signal?: AbortSignal,
-  ): Promise<{ exists: boolean; size: number; mtimeMs: number; isImage: boolean }> => {
+  ): Promise<{ exists: boolean; size: number; mtimeMs: number; isImage: boolean; type?: 'file' | 'directory' | 'other' }> => {
     try {
       return await callFs(node, 'mesh.fs.stat', { path, audit: { purpose } }, signal) as {
-        exists: boolean; size: number; mtimeMs: number; isImage: boolean
+        exists: boolean; size: number; mtimeMs: number; isImage: boolean; type?: 'file' | 'directory' | 'other'
       }
     } catch (error) {
       throw Object.assign(new Error(toolError(error)), { code: toolError(error) })
@@ -556,7 +556,7 @@ export function apply(ctx: Context): void {
   // ---------------------------------------------------------------- roots
   ctx.tools.register(defineTool({
     name: REMOTE_FS_ROOTS,
-    description: 'Discover the target device’s common directories (Desktop/Downloads/Documents/drives, or phone /sdcard/DCIM/Screenshots) and Android storage permission status. Read-only, no confirmation. Call this first when unsure of a path.',
+    description: 'Discover the target device’s common directories (including its configured default file-transfer `receiveDir`, Desktop/Downloads/Documents/drives, or phone /sdcard/DCIM/Screenshots) and Android storage permission status. Read-only, no confirmation. Call this first when unsure of a path.',
     parameters: { device: deviceSchema, purpose: purposeSchema },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, reason: { type: 'string' }, roots: { type: 'array' } } },
@@ -863,17 +863,28 @@ export function apply(ctx: Context): void {
   // ---------------------------------------------------------------- copy
   ctx.tools.register(defineTool({
     name: REMOTE_FS_COPY,
-    description: 'Transfer an existing file between devices (A←B, A→B, or B→C streamed through the initiator; confirms before overwriting). If the target device also needs to open or process a local file, prefer device_agent with attachments.',
+    description: 'Transfer an existing file between devices (A←B, A→B, or B→C streamed through the initiator; confirms before overwriting). If the user specifies a destination folder or path, pass `to_path`. If the user does NOT specify a destination folder, OMIT `to_path` to send directly into the target device’s configured default file-transfer folder (`receiveDir`) with automatic non-overwriting rename and receiver notification. If the target device also needs to open or process a local file, prefer device_agent with attachments.',
     parameters: {
       from_device: { type: 'string', required: true, description: 'Source device name/nodeId or "local".' },
       from_path: { type: 'string', required: true, description: 'Source absolute path.' },
       to_device: { type: 'string', required: true, description: 'Destination device name/nodeId or "local".' },
-      to_path: { type: 'string', required: true, description: 'Destination absolute path.' },
+      to_path: { type: 'string', description: 'Optional destination absolute file or existing directory path. Omit when the user did not specify a destination folder so the file lands in the target device’s default `receiveDir`.' },
       purpose: purposeSchema,
       overwrite: { type: 'boolean', description: 'Allow overwriting an existing destination (default false).' },
     },
     output: {
-      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, reason: { type: 'string' }, bytes: { type: 'number' } } },
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          ok: { type: 'boolean' },
+          reason: { type: 'string' },
+          bytes: { type: 'number' },
+          to_path: { type: 'string' },
+          receiveDir: { type: 'string' },
+          usedDefaultReceiveDir: { type: 'boolean' },
+        },
+      },
       render: (_args, value) => [{ type: 'text', text: value.ok ? `Copied ${value.bytes ?? 0} bytes to ${text(value.to_path)}.` : `remote_fs_copy failed: ${text(value.reason)}` }],
     },
     isConcurrencySafe: () => false,
@@ -881,18 +892,81 @@ export function apply(ctx: Context): void {
     async execute(args, exec): Promise<any> {
       const purpose = normalizePurpose(args)
       const fromPath = text(args.from_path)
-      const toPath = text(args.to_path)
+      let toPath = text(args.to_path).trim()
       const overwrite = args.overwrite === true
       if (mesh === undefined) return { ok: false, reason: 'mesh_unavailable' }
       const from = resolveTarget(text(args.from_device))
       const to = resolveTarget(text(args.to_device))
-      // Pre-flight the destination so a card never promises an overwrite that
-      // the transfer would refuse, and so the warning carries the old size.
-      const probe = await withProbeAudit(to, purpose, 'fs_transfer', 'copy', toPath, async () =>
-        await statOrThrow(to, toPath, purpose, exec.signal))
-      if (!probe.ok) return { ok: false, reason: probe.reason }
-      const stat = probe.value
-      if (stat.exists && !overwrite) return { ok: false, reason: 'ALREADY_EXISTS' }
+      const joinRemote = (dir: string, name: string) =>
+        (to.platform === 'win32' || /^[A-Za-z]:[\\/]/.test(dir)) ? win32.join(dir, name) : posix.join(dir, name)
+      const sourceBase = (from.platform === 'win32' || /^[A-Za-z]:[\\/]/.test(fromPath))
+        ? win32.basename(fromPath)
+        : posix.basename(fromPath)
+      const suffixed = (name: string, idx: number) => {
+        if (idx === 0) return name
+        const dot = name.lastIndexOf('.')
+        return dot > 0 ? `${name.slice(0, dot)} (${idx})${name.slice(dot)}` : `${name} (${idx})`
+      }
+
+      const usedDefaultReceiveDir = toPath === ''
+      let targetReceiveDir = ''
+      let stat: { exists: boolean; size: number; mtimeMs: number; type?: string }
+      if (usedDefaultReceiveDir) {
+        if (to.self === true) {
+          targetReceiveDir = mesh.dropReceiveDir()
+          try { mkdirSync(targetReceiveDir, { recursive: true }) } catch { /* writeOpen will surface errors */ }
+        } else {
+          const rootsProbe = await withProbeAudit(to, purpose, 'fs_read', 'roots', `roots(${to.name})`, async () =>
+            await callFs(to, 'mesh.fs.roots', { audit: { purpose } }, exec.signal) as {
+              receiveDir?: string
+              roots?: Array<{ id?: string; path?: string; isDefaultReceiveDir?: boolean }>
+            })
+          if (!rootsProbe.ok) return { ok: false, reason: rootsProbe.reason }
+          const advertised = typeof rootsProbe.value.receiveDir === 'string' && rootsProbe.value.receiveDir.trim() !== ''
+            ? rootsProbe.value.receiveDir.trim()
+            : rootsProbe.value.roots?.find(r => r.isDefaultReceiveDir || r.id === 'receive_dir')?.path?.trim()
+          const fallbackDownload = rootsProbe.value.roots?.find(r => r.id === 'downloads' || r.id === 'download')?.path?.trim()
+          targetReceiveDir = advertised && advertised !== ''
+            ? advertised
+            : (to.platform === 'android'
+                ? '/sdcard/Download/DSH-Go/mesh'
+                : fallbackDownload ? joinRemote(fallbackDownload, 'dsh-mesh') : '')
+          if (targetReceiveDir === '') return { ok: false, reason: 'RECEIVE_DIR_NOT_CONFIGURED' }
+          await callFs(to, 'mesh.fs.mkdir', { path: targetReceiveDir, recursive: true, audit: { purpose } }, exec.signal).catch(() => undefined)
+        }
+        // Allocate a non-overwriting file name inside the default receive folder.
+        let pickedPath = ''
+        let pickedStat: { exists: boolean; size: number; mtimeMs: number; type?: string } = { exists: false, size: 0, mtimeMs: 0 }
+        for (let i = 0; i < 200; i += 1) {
+          const candidate = joinRemote(targetReceiveDir, suffixed(sourceBase || 'file', i))
+          const probe = await withProbeAudit(to, purpose, 'fs_transfer', 'copy', candidate, async () =>
+            await statOrThrow(to, candidate, purpose, exec.signal))
+          if (!probe.ok) return { ok: false, reason: probe.reason }
+          if (!probe.value.exists) {
+            pickedPath = candidate
+            pickedStat = probe.value
+            break
+          }
+        }
+        if (pickedPath === '') return { ok: false, reason: 'IO_ERROR' }
+        toPath = pickedPath
+        stat = pickedStat
+      } else {
+        // Pre-flight the destination so a card never promises an overwrite that
+        // the transfer would refuse, and so the warning carries the old size.
+        const probe = await withProbeAudit(to, purpose, 'fs_transfer', 'copy', toPath, async () =>
+          await statOrThrow(to, toPath, purpose, exec.signal))
+        if (!probe.ok) return { ok: false, reason: probe.reason }
+        stat = probe.value
+        if (stat.exists && stat.type === 'directory') {
+          toPath = joinRemote(toPath, sourceBase || 'file')
+          const fileProbe = await withProbeAudit(to, purpose, 'fs_transfer', 'copy', toPath, async () =>
+            await statOrThrow(to, toPath, purpose, exec.signal))
+          if (!fileProbe.ok) return { ok: false, reason: fileProbe.reason }
+          stat = fileProbe.value
+        }
+        if (stat.exists && !overwrite) return { ok: false, reason: 'ALREADY_EXISTS' }
+      }
       // A relayed hop caps at 100 MiB (matching backup); only a verified direct
       // path may use the 500 MiB budget. Every non-local leg is checked, since
       // an A←B pull writes locally and never consults a remote writeOpen limit.
@@ -927,7 +1001,37 @@ export function apply(ctx: Context): void {
       })
       if (!result.ok) return { ok: false, reason: result.reason }
       const value = result.value as { bytes: number }
-      return { ok: true, to_path: toPath, bytes: value.bytes }
+      if (usedDefaultReceiveDir) {
+        const label = sourceBase || toPath
+        if (to.self === true) {
+          mesh.recordDropReceived({
+            eventId: `agent-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            batchId: `agent-${Date.now()}`,
+            senderNodeId: from.nodeId,
+            senderDeviceName: from.name,
+            receiveDir: targetReceiveDir,
+            savedPaths: [toPath],
+            itemCount: 1,
+            totalBytes: value.bytes,
+            label,
+            receivedAt: Date.now(),
+          })
+        } else {
+          await mesh.notifyDropReceived(to.nodeId, {
+            receiveDir: targetReceiveDir,
+            savedPaths: [toPath],
+            totalBytes: value.bytes,
+            itemCount: 1,
+            label,
+          }, exec.signal)
+        }
+      }
+      return {
+        ok: true,
+        to_path: toPath,
+        ...(usedDefaultReceiveDir ? { receiveDir: targetReceiveDir, usedDefaultReceiveDir: true } : {}),
+        bytes: value.bytes,
+      }
     },
   }))
 

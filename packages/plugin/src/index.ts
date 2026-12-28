@@ -642,6 +642,9 @@ export * from './memory-backup-contract.js'
 export * from './backup-delta.js'
 export { BackupHostBridge } from './backup-host-bridge.js'
 export type { BackupHostConfig } from './backup-host-bridge.js'
+export * from './drop-contract.js'
+export { DropHostBridge } from './drop-host-bridge.js'
+export type { DropHostBridgeOptions, InboundDropAudit } from './drop-host-bridge.js'
 // The mesh peer manager opens its own ClientConnection per paired Host. Without
 // this factory every one of those tunnels is relay-only, so the direct FS/Exec
 // path can never select LAN/P2P regardless of how the bundle is packaged.

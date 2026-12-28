@@ -45,6 +45,8 @@ export interface RemoteFsBridgeOptions {
   platform: string
   /** Extra semantic roots (e.g. the DSH workspace path). */
   workspacePaths?: readonly string[]
+  /** Configured default receive directory for quick drop & agent default transfers. */
+  receiveDir?: () => string
   /** Additional denied paths on top of the built-in credential blacklist. */
   extraDenied?: readonly string[]
   transportMode?: () => string | undefined
@@ -214,13 +216,16 @@ export class RemoteFsBridge {
   private roots(): {
     platform: string
     home: string
+    receiveDir?: string
     roots: FsRoot[]
     storageStatus: AndroidStorageStatus
     storageHint?: string
   } {
     const h = process.env.HOME ?? process.env.USERPROFILE ?? '/root'
-    const candidates: Array<{ id: string; label: string; path: string }> = this.options.platform === 'android'
+    const receiveDir = this.options.receiveDir?.().trim() ?? ''
+    const candidates: Array<{ id: string; label: string; path: string; isDefaultReceiveDir?: boolean }> = this.options.platform === 'android'
       ? [
+          ...(receiveDir !== '' ? [{ id: 'receive_dir', label: '文件互传默认接收目录', path: receiveDir, isDefaultReceiveDir: true }] : []),
           { id: 'sdcard', label: '内部共享存储', path: '/sdcard' },
           { id: 'download', label: '下载', path: '/sdcard/Download' },
           { id: 'dcim', label: '相册', path: '/sdcard/DCIM' },
@@ -230,6 +235,7 @@ export class RemoteFsBridge {
           { id: 'workspace', label: '默认工作区', path: '/root/workspace' },
         ]
       : [
+          ...(receiveDir !== '' ? [{ id: 'receive_dir', label: '文件互传默认接收目录', path: receiveDir, isDefaultReceiveDir: true }] : []),
           { id: 'home', label: '用户主目录', path: h },
           { id: 'desktop', label: '桌面', path: join(h, 'Desktop') },
           { id: 'downloads', label: '下载', path: join(h, 'Downloads') },
@@ -258,6 +264,7 @@ export class RemoteFsBridge {
     return {
       platform: this.options.platform,
       home: h,
+      ...(receiveDir !== '' ? { receiveDir } : {}),
       roots,
       storageStatus: status,
       ...(hint === undefined ? {} : { storageHint: hint }),

@@ -560,4 +560,47 @@ describe('remote-direct-tools danger-full-access auto-approval (Plan B)', () => 
     expect(rejected).toMatchObject({ ok: false, reason: 'USER_REJECTED' })
     expect(approval.calls).toHaveLength(1)
   })
+
+  it('sends remote_fs_copy to target default receiveDir when to_path is omitted, auto-renaming and notifying', async () => {
+    const { tools, mesh, calls } = harness()
+    const notifySpy = vi.fn(async () => undefined)
+    mesh.notifyDropReceived = notifySpy
+    const origFsCall = mesh.fsCall.getMockImplementation()!
+    mesh.fsCall.mockImplementation(async (nodeId: string, method: string, params: any) => {
+      if (method === 'mesh.fs.roots') {
+        calls.push({ method, params })
+        return {
+          platform: 'android',
+          receiveDir: '/sdcard/Download/CustomDrop',
+          roots: [{ id: 'receive_dir', path: '/sdcard/Download/CustomDrop', isDefaultReceiveDir: true }],
+          storageStatus: 'granted_mounted',
+        }
+      }
+      if (method === 'mesh.fs.stat') {
+        calls.push({ method, params })
+        if (params.path === '/sdcard/a.png') return { exists: true, size: 5, mtimeMs: 0, isImage: true, type: 'file' }
+        if (params.path === '/sdcard/Download/CustomDrop/a.png') return { exists: true, size: 3, mtimeMs: 0, isImage: true, type: 'file' }
+        return { exists: false, size: 0, mtimeMs: 0, isImage: false, type: 'other' }
+      }
+      return origFsCall(nodeId, method, params)
+    })
+
+    const res = await tools.get('remote_fs_copy').execute(
+      { from_device: '随身手机', from_path: '/sdcard/a.png', to_device: '随身手机', purpose: '默认目录发送测试' },
+      { agent: { id: 'orb-1' }, callId: 'c-def', signal: new AbortController().signal },
+    )
+    expect(res).toMatchObject({
+      ok: true,
+      to_path: '/sdcard/Download/CustomDrop/a (1).png',
+      receiveDir: '/sdcard/Download/CustomDrop',
+      usedDefaultReceiveDir: true,
+      bytes: 5,
+    })
+    expect(notifySpy).toHaveBeenCalledTimes(1)
+    expect(notifySpy).toHaveBeenCalledWith('node-phone', expect.objectContaining({
+      receiveDir: '/sdcard/Download/CustomDrop',
+      savedPaths: ['/sdcard/Download/CustomDrop/a (1).png'],
+      label: 'a.png',
+    }), expect.anything())
+  })
 })

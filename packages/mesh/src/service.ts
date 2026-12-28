@@ -21,9 +21,10 @@ import {
   REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
   remoteInputSendParams,
   RemoteFsBridge, RemoteExecBridge, BackupHostBridge,
-  type FsMethod, type BackupHostConfig,
+  type FsMethod, type BackupHostConfig, type DropReceivedEvent,
   type RemoteInputEvent, type RemoteInputSendResult, type RemoteInputStatusResult,
 } from 'ds-harness-remote/internal'
+import { DropClient, inspectDropPaths, type DropInspectResult, type DropJobRecord, type DropStartResult } from './drop-client.js'
 import { SuperMemoryManager, type MailboxTransport } from './super-memory-manager.js'
 import { defaultBackupPrefs, defaultMemoryPrefs, type BackupPrefs, type MemoryListQuery, type MemoryPrefs } from './memory-types.js'
 import { MeshPeers } from './peers.js'
@@ -170,6 +171,11 @@ export class MeshService {
   /** Lightweight local mailbox prefs file so memory/backup work even before pairing. */
   private localMemoryPrefs: MemoryPrefs
   private localBackupPrefs: BackupPrefs
+  /** High-speed Orb Drop sender (0 LLM tokens, never writes into Super Memory). */
+  readonly dropClient: DropClient
+  /** Ring buffer of recent inbound Orb Drop batches for OS notification polling. */
+  private readonly dropEvents: DropReceivedEvent[] = []
+  private dropEventSeq = 0
 
   constructor(
     private readonly config: ResolvedMeshConfig,
@@ -205,6 +211,7 @@ export class MeshService {
           nodeId,
           deviceName: peer.node.name,
           client: peer.remote.client,
+          ...(peer.node.capabilities === undefined ? {} : { capabilities: peer.node.capabilities }),
         }
       },
       peerMemoryClient: (nodeId: string) => {
@@ -214,6 +221,89 @@ export class MeshService {
       },
       mailbox: () => this.buildMailboxTransport(),
     })
+    this.dropClient = new DropClient(
+      config.stateDir,
+      () => this.selfNodeId(),
+      () => this.selfDeviceName(),
+      entry => {
+        this.auditLog.append({
+          direction: 'outbound',
+          localDeviceName: this.selfDeviceName(),
+          peerNodeId: entry.peerNodeId,
+          peerDeviceName: entry.peerDeviceName,
+          actor: 'orb-agent',
+          purpose: entry.purpose,
+          kind: 'fs_transfer',
+          action: 'drop',
+          targetSummary: entry.targetSummary,
+          bytes: entry.bytes,
+          approval: 'not_applicable',
+          outcome: entry.outcome,
+          ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode }),
+          durationMs: entry.durationMs,
+        })
+      },
+    )
+  }
+
+  defaultReceiveDir(): string {
+    if (this.config.platform === 'android') return '/sdcard/Download/DSH-Go/mesh'
+    return join(homedir(), 'Downloads', 'dsh-mesh')
+  }
+
+  dropReceiveDir(): string {
+    const configured = this.state?.prefs.receiveDir ?? this.config.receiveDir
+    if (configured !== undefined && configured.trim() !== '') return configured.trim()
+    return this.defaultReceiveDir()
+  }
+
+  dropEnabled(): boolean {
+    return this.state?.prefs.dropEnabled !== false
+  }
+
+  recordDropReceived(event: Omit<DropReceivedEvent, 'seq'>): DropReceivedEvent {
+    this.dropEventSeq += 1
+    const full: DropReceivedEvent = { seq: this.dropEventSeq, ...event }
+    this.dropEvents.push(full)
+    if (this.dropEvents.length > 50) {
+      this.dropEvents.splice(0, this.dropEvents.length - 50)
+    }
+    return full
+  }
+
+  listDropEvents(since = 0): { items: DropReceivedEvent[]; cursor: number } {
+    const items = this.dropEvents.filter(item => item.seq > since)
+    return { items, cursor: this.dropEventSeq }
+  }
+
+  dropInspect(paths: readonly string[]): DropInspectResult {
+    return inspectDropPaths(paths, this.config.stateDir)
+  }
+
+  dropSend(input: { targetNodeId: string; paths: readonly string[]; confirmLarge?: boolean }): DropStartResult {
+    const peer = this.peers?.peer(input.targetNodeId)
+    if (!peer?.remote?.client || peer.status !== 'online') {
+      throw new MeshError('peer_offline', '对方已离线，无法发起快传。', 409)
+    }
+    return this.dropClient.startSend(
+      {
+        nodeId: input.targetNodeId,
+        deviceName: peer.node.name,
+        client: peer.remote.client,
+        ...(peer.node.capabilities === undefined ? {} : { capabilities: peer.node.capabilities }),
+      },
+      input.paths,
+      { confirmLarge: input.confirmLarge === true },
+    )
+  }
+
+  dropJobs(): DropJobRecord[] {
+    return this.dropClient.listJobs()
+  }
+
+  async dropCancel(jobId: string): Promise<{ ok: boolean }> {
+    const cancelled = await this.dropClient.cancel(jobId)
+    return { ok: cancelled }
   }
 
   selfNodeId(): string {
@@ -733,7 +823,8 @@ export class MeshService {
   }
 
   nodes(): MeshNode[] {
-    const self = { ...this.localNode, online: true, self: true }
+    this.peers?.refreshOnlineCapabilities(5_000)
+    const self = { ...this.localNode, online: true, self: true, supportsDrop: this.dropEnabled() }
     return [self, ...(this.peers?.nodes() ?? [])]
   }
 
@@ -877,6 +968,7 @@ export class MeshService {
     this.localFs ??= new RemoteFsBridge({
       stateDir: this.config.stateDir,
       platform: this.config.platform,
+      receiveDir: () => this.dropReceiveDir(),
       audit: entry => this.auditLog.append({
         direction: 'inbound', localDeviceName: this.localNode.name,
         peerNodeId: 'local', peerDeviceName: this.localNode.name, actor: 'orb-agent',
@@ -1002,34 +1094,80 @@ export class MeshService {
     return { ok: true, cleared: this.auditLog.clear() }
   }
 
+  /** Best-effort notification to a peer that an agent file transfer landed in its default receiveDir. */
+  async notifyDropReceived(
+    nodeId: string,
+    payload: {
+      receiveDir: string
+      savedPaths: string[]
+      totalBytes: number
+      itemCount: number
+      label: string
+    },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    try {
+      const peer = this.peers?.peer(nodeId)
+      const client = peer?.remote?.client
+      if (!client || peer?.status !== 'online') return
+      await client.rpc('mesh.drop.notifyReceived', {
+        senderNodeId: this.selfNodeId(),
+        senderDeviceName: this.selfDeviceName(),
+        receiveDir: payload.receiveDir,
+        savedPaths: payload.savedPaths,
+        totalBytes: payload.totalBytes,
+        itemCount: payload.itemCount,
+        label: payload.label,
+      }, signal)
+    } catch {
+      // Older peers or transient network errors never fail a completed file copy.
+    }
+  }
+
   prefs(): MeshPrefs {
-    return this.state?.prefs ?? { allowIncoming: true, allowedCallers: [], allowGuardedTools: false }
+    const raw = this.state?.prefs ?? { allowIncoming: true, allowedCallers: [], allowGuardedTools: false }
+    const defaultDir = this.defaultReceiveDir()
+    const receiveDir = typeof raw.receiveDir === 'string' ? raw.receiveDir : ''
+    return {
+      ...raw,
+      dropEnabled: raw.dropEnabled !== false,
+      receiveDir,
+      defaultReceiveDir: defaultDir,
+      effectiveReceiveDir: this.dropReceiveDir(),
+    }
   }
 
   updatePrefs(patch: Partial<MeshPrefs>): MeshPrefs {
     const state = this.state
     if (state === undefined) throw new MeshError('unpaired', 'This device is not paired.')
-    /*
-     * `receiveDir` decides where files returned by a remote device are written.
-     * It arrives over the local HTTP surface, so an absolute arbitrary path would
-     * let that surface drop files into, say, a shell startup directory. Confine it
-     * to the user's home directory — the only place a download target belongs.
-     */
+    let nextReceiveDir: string | undefined = state.prefs.receiveDir
     if (patch.receiveDir !== undefined) {
       const candidate = patch.receiveDir.trim()
-      if (candidate !== '' && !isPathInsideHome(candidate)) {
-        throw new MeshError('invalid_receive_dir', '接收目录必须位于当前用户的主目录内。')
+      if (candidate === '') {
+        nextReceiveDir = undefined
+      } else {
+        const checked = validateReceiveDir(candidate, this.config.platform, this.config.stateDir)
+        if (!checked.ok) {
+          throw new MeshError('invalid_receive_dir', checked.message)
+        }
+        nextReceiveDir = checked.path
       }
     }
-    state.prefs = {
+    const nextPrefs: MeshPrefs = {
       ...state.prefs,
       ...(patch.allowIncoming === undefined ? {} : { allowIncoming: patch.allowIncoming }),
       ...(patch.allowedCallers === undefined ? {} : { allowedCallers: patch.allowedCallers.filter(item => typeof item === 'string') }),
       ...(patch.allowGuardedTools === undefined ? {} : { allowGuardedTools: patch.allowGuardedTools }),
-      ...(patch.receiveDir === undefined ? {} : { receiveDir: patch.receiveDir }),
+      ...(typeof patch.dropEnabled === 'boolean' ? { dropEnabled: patch.dropEnabled } : {}),
     }
+    if (nextReceiveDir === undefined) {
+      delete nextPrefs.receiveDir
+    } else {
+      nextPrefs.receiveDir = nextReceiveDir
+    }
+    state.prefs = nextPrefs
     saveState(this.config.stateDir, state)
-    return state.prefs
+    return this.prefs()
   }
 
   async ensureAndroidDefaultWorkspace(): Promise<void> {
@@ -1875,4 +2013,121 @@ export function isPathInsideHome(candidate: string, home = homedir()): boolean {
   const base = resolve(home)
   if (resolved === base) return true
   return resolved.startsWith(base.endsWith(sep) ? base : base + sep)
+}
+
+function isSameOrChild(candidate: string, root: string, pathSep: string): boolean {
+  const normRoot = root.endsWith(pathSep) && root.length > 1 && !/^[A-Za-z]:\\$/i.test(root)
+    ? root.slice(0, -1)
+    : root
+  if (candidate === normRoot) return true
+  const prefix = normRoot.endsWith(pathSep) ? normRoot : `${normRoot}${pathSep}`
+  return candidate.startsWith(prefix)
+}
+
+/**
+ * Relaxed safe validation for `receiveDir`: allows D:\ on Windows, /sdcard on
+ * Android, and non-system folders (including /tmp or external volumes) on macOS/Linux,
+ * while unconditionally blocking relative paths, OS system directories, and
+ * sensitive credential locations (.ssh, .dsh, Keychains, etc.).
+ */
+export function validateReceiveDir(
+  raw: string,
+  platformName: string,
+  stateDir: string,
+  home = homedir(),
+): { ok: true; path: string } | { ok: false; message: string } {
+  const candidate = raw.trim()
+  if (candidate === '') return { ok: true, path: '' }
+  if (candidate.includes('\0')) {
+    return { ok: false, message: '接收路径包含非法字符。' }
+  }
+  const isWinPath = /^[A-Za-z]:[\\/]/.test(candidate)
+  const isPosixPath = candidate.startsWith('/')
+  if (!isWinPath && !isPosixPath) {
+    return { ok: false, message: '接收路径必须是绝对路径。' }
+  }
+  const useWin = platformName === 'win32' || isWinPath
+  if (useWin) {
+    if (!isWinPath) {
+      return { ok: false, message: 'Windows 接收路径需以盘符开头，例如 D:\\dsh-mesh。' }
+    }
+    const normalized = candidate.replaceAll('/', '\\').replace(/\\+$/, '')
+    // Reject bare drive roots like C: or C:\
+    if (/^[A-Za-z]:$/.test(normalized)) {
+      return { ok: false, message: '请指定具体文件夹，不能直接选择磁盘根目录。' }
+    }
+    const lower = normalized.toLowerCase()
+    const drive = lower.slice(0, 2)
+    const blockedWin = [
+      `${drive}\\windows`,
+      `${drive}\\program files`,
+      `${drive}\\program files (x86)`,
+      `${drive}\\programdata`,
+      `${drive}\\system volume information`,
+      `${drive}\\$recycle.bin`,
+    ]
+    for (const root of blockedWin) {
+      if (isSameOrChild(lower, root, '\\')) {
+        return { ok: false, message: '接收路径不能指向系统目录。' }
+      }
+    }
+    const homeLower = home.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
+    const stateLower = stateDir.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
+    const sensitiveWin = [
+      `${homeLower}\\.ssh`,
+      `${homeLower}\\.gnupg`,
+      `${homeLower}\\.aws`,
+      `${homeLower}\\.kube`,
+      `${homeLower}\\.docker`,
+      `${homeLower}\\.dsh`,
+      ...(process.env.APPDATA ? [`${process.env.APPDATA.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()}\\microsoft\\credentials`] : []),
+      ...(stateLower !== '' ? [stateLower] : []),
+    ]
+    for (const root of sensitiveWin) {
+      if (isSameOrChild(lower, root, '\\')) {
+        return { ok: false, message: '接收路径不能指向受保护的凭据或配置目录。' }
+      }
+    }
+    return { ok: true, path: normalized }
+  }
+
+  // POSIX (darwin / android / linux)
+  const resolved = resolve(candidate)
+  if (resolved === '/') {
+    return { ok: false, message: '请指定具体文件夹，不能直接选择根目录。' }
+  }
+  const lower = resolved.toLowerCase()
+  if (platformName === 'android') {
+    const allowedAndroid = ['/sdcard', '/storage/emulated/0', '/root', '/tmp', '/private/tmp']
+    if (!allowedAndroid.some(root => isSameOrChild(lower, root, '/'))) {
+      return { ok: false, message: '手机端接收目录需位于 /sdcard、/storage/emulated/0 或 /root 内。' }
+    }
+  }
+  const blockedPosix = platformName === 'darwin'
+    ? ['/system', '/library', '/usr', '/bin', '/sbin', '/etc', '/private/etc', '/dev', '/proc', '/sys']
+    : ['/etc', '/usr', '/bin', '/sbin', '/boot', '/proc', '/sys', '/dev', '/lib', '/lib64']
+  for (const root of blockedPosix) {
+    if (isSameOrChild(lower, root, '/')) {
+      return { ok: false, message: '接收路径不能指向系统目录。' }
+    }
+  }
+  const homeResolved = resolve(home).toLowerCase()
+  const stateResolved = stateDir.trim() === '' ? '' : resolve(stateDir).toLowerCase()
+  const sensitivePosix = [
+    `${homeResolved}/.ssh`,
+    `${homeResolved}/.gnupg`,
+    `${homeResolved}/.aws`,
+    `${homeResolved}/.kube`,
+    `${homeResolved}/.docker`,
+    `${homeResolved}/.dsh`,
+    ...(platformName === 'darwin' ? [`${homeResolved}/library/keychains`] : []),
+    ...(platformName === 'android' ? ['/root/.ssh', '/root/.dsh'] : []),
+    ...(stateResolved !== '' ? [stateResolved] : []),
+  ]
+  for (const root of sensitivePosix) {
+    if (isSameOrChild(lower, root, '/')) {
+      return { ok: false, message: '接收路径不能指向受保护的凭据或配置目录。' }
+    }
+  }
+  return { ok: true, path: resolved }
 }

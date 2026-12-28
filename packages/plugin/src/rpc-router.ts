@@ -20,11 +20,15 @@ import type { PluginRouteBridge } from './plugin-route-bridge.js'
 import type { RemoteFsBridge } from './remote-fs-bridge.js'
 import type { RemoteExecBridge } from './remote-exec-bridge.js'
 import type { BackupHostBridge } from './backup-host-bridge.js'
+import type { DropHostBridge } from './drop-host-bridge.js'
 import { FS_METHODS, EXEC_METHOD, DIRECT_FS_CAPABILITY, DIRECT_FS_FAST_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 import {
   BACKUP_BINARY_CAPABILITY, BACKUP_RPC_METHODS, BACKUP_TRANSFER_CAPABILITY,
   MEMORY_RPC_METHODS, MEMORY_SYNC_CAPABILITY, type BackupRpcMethod, type MemoryRpcMethod,
 } from './memory-backup-contract.js'
+import {
+  DROP_BINARY_CAPABILITY, DROP_RECEIVE_CAPABILITY, DROP_RPC_METHODS, type DropRpcMethod,
+} from './drop-contract.js'
 import {
   REMOTE_INPUT_CAPABILITY,
   REMOTE_INPUT_METHODS,
@@ -80,6 +84,7 @@ const apiMethods = new Set([
   EXEC_METHOD,
   ...MEMORY_RPC_METHODS,
   ...BACKUP_RPC_METHODS,
+  ...DROP_RPC_METHODS,
   ...REMOTE_INPUT_METHODS,
 ])
 
@@ -98,6 +103,8 @@ export const HOST_CAPABILITIES = [
   MEMORY_SYNC_CAPABILITY,
   BACKUP_TRANSFER_CAPABILITY,
   BACKUP_BINARY_CAPABILITY,
+  DROP_RECEIVE_CAPABILITY,
+  DROP_BINARY_CAPABILITY,
   REMOTE_INPUT_CAPABILITY,
 ] as const
 
@@ -122,6 +129,7 @@ export class RpcRouter {
     private readonly backupHost?: BackupHostBridge,
     private readonly memoryRpc?: (method: MemoryRpcMethod, params: unknown) => Promise<unknown>,
     private readonly remoteInput?: () => RemoteInputHandler | undefined,
+    private readonly dropHost?: DropHostBridge,
   ) {}
 
   async closePeerStreams(): Promise<void> {
@@ -133,6 +141,7 @@ export class RpcRouter {
       this.workspaceUpload?.closeAll(),
       Promise.resolve(this.remoteFs?.closeAll()),
       Promise.resolve(this.backupHost?.closeAll()),
+      Promise.resolve(this.dropHost?.closeAll()),
       Promise.resolve(this.remoteInput?.()?.releaseAll()).catch(() => undefined),
     ])
   }
@@ -307,6 +316,18 @@ export class RpcRouter {
           throw new RpcError('FEATURE_NOT_SUPPORTED', 'Backup receiver is unavailable on this Host.')
         }
         return this.backupHost.call(method as BackupRpcMethod, params, binaryPayload)
+      }
+      case 'mesh.drop.batchOpen':
+      case 'mesh.drop.fileOpen':
+      case 'mesh.drop.chunk':
+      case 'mesh.drop.fileCommit':
+      case 'mesh.drop.batchCommit':
+      case 'mesh.drop.abort':
+      case 'mesh.drop.notifyReceived': {
+        if (this.dropHost === undefined) {
+          throw new RpcError('FEATURE_NOT_SUPPORTED', 'Drop receiver is unavailable on this Host.')
+        }
+        return this.dropHost.call(method as DropRpcMethod, params, binaryPayload)
       }
       case REMOTE_INPUT_STATUS_METHOD: {
         remoteInputStatusParams.parse(params ?? {})

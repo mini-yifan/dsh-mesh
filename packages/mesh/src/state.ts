@@ -26,6 +26,7 @@ export const defaultPrefs = (): MeshPrefs => ({
   allowIncoming: true,
   allowedCallers: [],
   allowGuardedTools: false,
+  dropEnabled: true,
   memory: defaultMemoryPrefs(),
   backup: defaultBackupPrefs(),
 })
@@ -101,6 +102,7 @@ export function loadState(stateDir: string): MeshState | undefined {
         allowIncoming: value.prefs?.allowIncoming !== false,
         allowedCallers: Array.isArray(value.prefs?.allowedCallers) ? value.prefs!.allowedCallers.filter(item => typeof item === 'string') : [],
         allowGuardedTools: value.prefs?.allowGuardedTools === true,
+        ...(typeof value.prefs?.dropEnabled === 'boolean' ? { dropEnabled: value.prefs.dropEnabled } : { dropEnabled: true }),
         ...(typeof value.prefs?.receiveDir === 'string' ? { receiveDir: value.prefs.receiveDir } : {}),
         memory: {
           ...defaultMemoryPrefs(),

@@ -42,6 +42,11 @@ export function apply(ctx: Context, entry: MeshConfig | undefined = undefined): 
         selfDeviceName: () => service.selfDeviceName(),
         config: () => service.backupHostConfig(),
       },
+      dropHost: {
+        receiveDir: () => service.dropReceiveDir(),
+        enabled: () => service.dropEnabled(),
+        onBatchReceived: event => service.recordDropReceived(event),
+      },
       remoteInput: () => {
         if (!service.prefs().allowIncoming) return undefined
         const provider = runtimeContext.get('orbRemoteInput', false) as RemoteInputHandler | undefined

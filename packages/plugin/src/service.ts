@@ -17,7 +17,18 @@ import { RpcRouter } from './rpc-router.js'
 import { RemoteFsBridge } from './remote-fs-bridge.js'
 import { RemoteExecBridge } from './remote-exec-bridge.js'
 import { BackupHostBridge, type BackupHostConfig } from './backup-host-bridge.js'
-import type { MemoryRpcMethod } from './memory-backup-contract.js'
+import { DropHostBridge } from './drop-host-bridge.js'
+import {
+  BACKUP_BINARY_CAPABILITY,
+  BACKUP_TRANSFER_CAPABILITY,
+  MEMORY_SYNC_CAPABILITY,
+  type MemoryRpcMethod,
+} from './memory-backup-contract.js'
+import {
+  DROP_BINARY_CAPABILITY,
+  DROP_RECEIVE_CAPABILITY,
+  type DropReceivedEvent,
+} from './drop-contract.js'
 import { REMOTE_INPUT_CAPABILITY, type RemoteInputHandler } from './remote-input-contract.js'
 import { DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY } from './remote-direct-contract.js'
 import { RemoteFileViewerBridge, type FileViewerHostServiceLike } from './file-viewer-bridge.js'
@@ -101,6 +112,12 @@ export interface DirectAccessHostConfig {
     selfNodeId: () => string
     selfDeviceName: () => string
     config: () => BackupHostConfig
+  }
+  /** Optional Orb Drop receiver writing into the user's configured `receiveDir`. */
+  dropHost?: {
+    receiveDir: () => string
+    enabled?: () => boolean
+    onBatchReceived?: (event: Omit<DropReceivedEvent, 'seq'>) => void
   }
   /** Optional desktop remote-input provider (resolved dynamically from Cordis). */
   remoteInput?: () => RemoteInputHandler | undefined
@@ -222,6 +239,7 @@ export class HostPluginRuntime {
         stateDir: this.directAccess.stateDir,
         platform: this.directAccess.platform,
         workspacePaths: this.directAccess.workspacePaths,
+        ...(this.directAccess.dropHost === undefined ? {} : { receiveDir: this.directAccess.dropHost.receiveDir }),
         transportMode: context.transportMode,
         audit: fsAudit,
       })
@@ -242,6 +260,22 @@ export class HostPluginRuntime {
         selfDeviceName: this.directAccess.backupHost.selfDeviceName,
         config: this.directAccess.backupHost.config,
         transportMode: context.transportMode,
+      })
+      const dropHost = this.directAccess?.dropHost === undefined ? undefined : new DropHostBridge({
+        stateDir: this.directAccess.stateDir,
+        platform: this.directAccess.platform,
+        receiveDir: this.directAccess.dropHost.receiveDir,
+        enabled: this.directAccess.dropHost.enabled,
+        transportMode: context.transportMode,
+        audit: inboundAudit === undefined ? undefined : (entry) => {
+          inboundAudit({
+            peerDeviceId: context.peerDeviceId,
+            peerName,
+            kind: 'fs_transfer',
+            ...entry,
+          })
+        },
+        onBatchReceived: this.directAccess.dropHost.onBatchReceived,
       })
       const memoryRpc = this.directAccess?.memoryRpc === undefined ? undefined
         : (method: MemoryRpcMethod, params: unknown) => this.directAccess!.memoryRpc!(method, params, { deviceId: context.peerDeviceId, name: peerName })
@@ -268,6 +302,7 @@ export class HostPluginRuntime {
         backupHost,
         memoryRpc,
         this.directAccess?.remoteInput,
+        dropHost,
       )
     }, this.logger)
     if (config.serverUrl !== undefined) {
@@ -632,6 +667,12 @@ export class HostPluginRuntime {
   private hostCapabilities(): string[] {
     const capabilities: string[] = ['workspace.upload.v1']
     if (this.directAccess !== undefined) capabilities.push(DIRECT_FS_CAPABILITY, DIRECT_EXEC_CAPABILITY)
+    if (this.directAccess?.backupHost !== undefined) {
+      capabilities.push(MEMORY_SYNC_CAPABILITY, BACKUP_TRANSFER_CAPABILITY, BACKUP_BINARY_CAPABILITY)
+    }
+    if (this.directAccess?.dropHost !== undefined && this.directAccess.dropHost.enabled?.() !== false) {
+      capabilities.push(DROP_RECEIVE_CAPABILITY, DROP_BINARY_CAPABILITY)
+    }
     if (this.directAccess?.remoteInput?.() !== undefined) capabilities.push(REMOTE_INPUT_CAPABILITY)
     if (this.loopbackPorts.length > 0) capabilities.push('loopback.http-ws.v1')
     if (this.localGateway?.supportsCarrier === true) {

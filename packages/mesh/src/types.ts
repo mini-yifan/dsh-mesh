@@ -10,6 +10,8 @@ export interface MeshNode {
   clientDeviceId?: string
   harnessVersion?: string
   appVersion?: string
+  capabilities?: string[]
+  supportsDrop?: boolean
   self?: boolean
 }
 
@@ -75,7 +77,13 @@ export interface MeshPrefs {
   allowIncoming: boolean
   allowedCallers: string[]
   allowGuardedTools: boolean
+  /** Whether quick file/folder drop (Orb Drop) is enabled on this device (default true). */
+  dropEnabled?: boolean
   receiveDir?: string
+  /** Computed platform default receive directory (read-only metadata returned by /prefs). */
+  defaultReceiveDir?: string
+  /** Effective receive directory currently in use (read-only metadata returned by /prefs). */
+  effectiveReceiveDir?: string
   memory?: MemoryPrefs
   backup?: BackupPrefs
 }

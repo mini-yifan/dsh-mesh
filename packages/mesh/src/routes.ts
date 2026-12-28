@@ -272,6 +272,34 @@ export function registerMeshRoutes(
             confirmLarge: input.confirmLarge === true,
           })); return
         }
+        if (method === 'POST' && path === '/drop/inspect') {
+          const input = record(await body(req))
+          const paths = Array.isArray(input.paths) ? input.paths.filter((p): p is string => typeof p === 'string') : []
+          json(res, 200, service.dropInspect(paths)); return
+        }
+        if (method === 'POST' && path === '/drop/send') {
+          const input = record(await body(req))
+          const targetNodeId = String(input.targetNodeId ?? '').trim()
+          const paths = Array.isArray(input.paths) ? input.paths.filter((p): p is string => typeof p === 'string') : []
+          if (targetNodeId === '') throw new MeshError('invalid_message', 'targetNodeId is required.', 400)
+          if (paths.length === 0) throw new MeshError('invalid_message', 'paths is required.', 400)
+          json(res, 200, service.dropSend({
+            targetNodeId,
+            paths,
+            confirmLarge: input.confirmLarge === true,
+          })); return
+        }
+        if (method === 'GET' && path === '/drop/jobs') {
+          json(res, 200, { items: service.dropJobs() }); return
+        }
+        const dropCancelMatch = /^\/drop\/jobs\/([^/]+)\/cancel$/.exec(path)
+        if (method === 'POST' && dropCancelMatch !== null) {
+          json(res, 200, await service.dropCancel(decodeURIComponent(dropCancelMatch[1]!))); return
+        }
+        if (method === 'GET' && path === '/drop/events') {
+          const since = Number(url.searchParams.get('since') ?? 0)
+          json(res, 200, service.listDropEvents(Number.isFinite(since) ? since : 0)); return
+        }
         if (method === 'POST' && path === '/dev/computer-use') {
           const input = record(await body(req))
           json(res, 200, await service.createLocalComputerUseSession(
