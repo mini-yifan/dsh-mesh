@@ -406,15 +406,23 @@ export class MeshService {
     const scoped = serverScopedDirectory(this.config.stateDir, state.serverUrl)
     const clientDir = join(scoped, 'client')
     const fetcher = createPinnedFetch(state.fingerprint)
-    const contextPromise = (async () => {
-      const identity = await new IdentityStore({ directory: clientDir, role: 'client' }).loadOrCreate(this.effectiveNodeName())
-      const store = new ServerCredentialStore(clientDir)
-      const clientApi = new ClientServerApi(state.serverUrl, store, fetcher)
-      clientApi.bindIdentity(identity)
-      return { identity, store, clientApi }
-    })()
+    let contextPromise: Promise<{
+      identity: Awaited<ReturnType<IdentityStore['loadOrCreate']>>
+      store: ServerCredentialStore
+      clientApi: ClientServerApi
+    }> | undefined
+    const getContext = () => {
+      contextPromise ??= (async () => {
+        const identity = await new IdentityStore({ directory: clientDir, role: 'client' }).loadOrCreate(this.effectiveNodeName())
+        const store = new ServerCredentialStore(clientDir)
+        const clientApi = new ClientServerApi(state.serverUrl, store, fetcher)
+        clientApi.bindIdentity(identity)
+        return { identity, store, clientApi }
+      })()
+      return contextPromise
+    }
     const send = async (path: string, method: 'GET' | 'POST', body: unknown): Promise<Response> => {
-      const { identity, store, clientApi } = await contextPromise
+      const { identity, store, clientApi } = await getContext()
       const tokenBeforeSend = async (): Promise<string> => {
         const cred = await store.load(clientApi.baseUrl, identity.deviceId)
         if (!cred?.accessToken) throw new Error('MAILBOX_AUTH_MISSING')
@@ -423,13 +431,14 @@ export class MeshService {
         }
         return cred.accessToken
       }
-      const doFetch = (accessToken: string): Promise<Response> => fetcher(`${state.serverUrl}${path}`, {
+      const doFetch = (accessToken: string): Promise<Response> => fetcher(`${clientApi.baseUrl}${path}`, {
         method,
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
         ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(15_000),
       })
       const token = await tokenBeforeSend()
       const res = await doFetch(token)

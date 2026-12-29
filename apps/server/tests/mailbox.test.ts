@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MailboxStore,
   MAILBOX_MAX_BYTES_PER_OWNER,
@@ -168,24 +168,25 @@ describe('MailboxStore (zero-knowledge offline encrypted mailbox)', () => {
       expect(globalStore.countForOwner('brand-new-owner')).toBe(0)
       expect(globalStore.countForOwner('owner-0')).toBe(MAILBOX_MAX_PER_OWNER)
 
-      // Global byte budget check with 4 owners filled to 4 MiB each (= 16 MiB total).
-      const envelopeBytes = MAILBOX_MAX_BYTES_PER_OWNER / 16
-      const envCt = Buffer.alloc(envelopeBytes, 3).toString('base64')
-      for (let o = 0; o < 4; o += 1) {
-        for (let i = 0; i < 16; i += 1) {
+      // Global byte budget check with owners filled to per-owner byte budget.
+      const envCt = Buffer.alloc(MAILBOX_MAX_CIPHERTEXT_BYTES, 3).toString('base64')
+      const perOwnerByteEnvelopes = MAILBOX_MAX_BYTES_PER_OWNER / MAILBOX_MAX_CIPHERTEXT_BYTES
+      const byteOwners = Math.ceil(MAILBOX_MAX_TOTAL_BYTES / MAILBOX_MAX_BYTES_PER_OWNER)
+      expect(byteOwners).toBeGreaterThanOrEqual(8)
+      for (let o = 0; o < byteOwners; o += 1) {
+        for (let i = 0; i < perOwnerByteEnvelopes; i += 1) {
           byteStore.put({ owner: `b-owner-${o}`, senderNodeId: 'sender', recipientNodeIds: ['node-x'], ciphertextBase64: envCt, nonceBase64: nonce, keyId: 'k1' }, base + o * 100 + i)
         }
       }
-      expect(MAILBOX_MAX_TOTAL_BYTES).toBe(4 * MAILBOX_MAX_BYTES_PER_OWNER)
       expect(() => byteStore.put({
-        owner: 'b-owner-4',
+        owner: 'b-owner-extra',
         senderNodeId: 'sender',
         recipientNodeIds: ['node-x'],
         ciphertextBase64: tinyCt,
         nonceBase64: nonce,
         keyId: 'k1',
       }, base + 1_000_000)).toThrow('MAILBOX_CAPACITY_EXCEEDED')
-      expect(byteStore.countForOwner('b-owner-0')).toBe(16)
+      expect(byteStore.countForOwner('b-owner-0')).toBe(perOwnerByteEnvelopes)
 
       // Zero-byte decoded ciphertext gets a distinct error, not PAYLOAD_TOO_LARGE.
       expect(() => byteStore.put({
@@ -200,6 +201,103 @@ describe('MailboxStore (zero-knowledge offline encrypted mailbox)', () => {
       store.close()
       globalStore.close()
       byteStore.close()
+    }
+  })
+
+  it('evicts only a contiguous oldest suffix without skipping newer big envelopes to keep older small ones', () => {
+    const store = new MailboxStore()
+    try {
+      const KiB = 1024
+      const base = Date.now()
+      const putSized = (kib: number, at: number) => store.put({
+        owner: 'owner-a',
+        senderNodeId: 'sender',
+        recipientNodeIds: ['node-x'],
+        ciphertextBase64: Buffer.alloc(kib * KiB, 9).toString('base64'),
+        nonceBase64: Buffer.alloc(12, 1).toString('base64'),
+        keyId: 'k1',
+      }, at)
+
+      // Budget is 2048 KiB; the new put below takes 256 KiB, leaving 1792 KiB for existing items.
+      // Newest-to-oldest order of existing items:
+      //   A (256 KiB) + middles (5*256 + 64 = 1344 KiB) = 1600 KiB -> remainder is 192 KiB.
+      //   bTarget is 200 KiB (> 192 KiB), cOlderSmall is 150 KiB (< 192 KiB but older than bTarget).
+      const a = putSized(256, base + 90).envelopeId
+      const middleIds = [256, 256, 256, 256, 256, 64].map((kib, idx) => putSized(kib, base + 89 - idx).envelopeId)
+      const bTarget = putSized(200, base + 80).envelopeId
+      const cOlderSmall = putSized(150, base + 70).envelopeId
+      const newest = putSized(256, base + 100).envelopeId
+
+      const keptIds = new Set(store.pull('owner-a', 'node-x').map(item => item.envelopeId))
+      expect(keptIds).toHaveLength(8)
+      expect(keptIds.has(newest)).toBe(true)
+      expect(keptIds.has(a)).toBe(true)
+      for (const id of middleIds) expect(keptIds.has(id)).toBe(true)
+      expect(keptIds.has(bTarget)).toBe(false)
+      expect(keptIds.has(cOlderSmall)).toBe(false)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('rolls back memory and removes .tmp file when disk persistence fails', () => {
+    const file = tempFile()
+    const store = new MailboxStore(file)
+    try {
+      const nonce = Buffer.alloc(12, 1).toString('base64')
+      const first = store.put({
+        owner: 'owner-a', senderNodeId: 'mac', recipientNodeIds: ['node-x'],
+        ciphertextBase64: Buffer.from('first-payload').toString('base64'), nonceBase64: nonce, keyId: 'k1',
+      })
+      const diskBefore = readFileSync(file, 'utf8')
+      const bak = `${file}.bak`
+
+      // Force writeFileSync(.tmp) to succeed and renameSync(.tmp -> file) to fail with EISDIR.
+      renameSync(file, bak)
+      mkdirSync(file)
+
+      expect(() => store.put({
+        owner: 'owner-a', senderNodeId: 'mac', recipientNodeIds: ['node-x'],
+        ciphertextBase64: Buffer.from('second-payload').toString('base64'), nonceBase64: nonce, keyId: 'k1',
+      })).toThrow()
+      expect(existsSync(`${file}.tmp`)).toBe(false)
+      expect(store.pull('owner-a', 'node-x').map(item => item.envelopeId)).toEqual([first.envelopeId])
+
+      expect(() => store.ack('owner-a', 'node-x', [first.envelopeId])).toThrow()
+      expect(store.pull('owner-a', 'node-x')).toHaveLength(1)
+      expect(() => store.clearOwner('owner-a')).toThrow()
+      expect(store.pull('owner-a', 'node-x')).toHaveLength(1)
+
+      rmSync(file, { recursive: true, force: true })
+      renameSync(bak, file)
+      expect(readFileSync(file, 'utf8')).toBe(diskBefore)
+      expect(store.countForOwner('owner-a')).toBe(1)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('ignores malformed persisted entries with non-string ciphertext on load', () => {
+    const file = tempFile()
+    const valid = {
+      envelopeId: 'env-valid', owner: 'owner-a', senderNodeId: 'mac', pendingNodeIds: ['node-x'],
+      ciphertextBase64: Buffer.from('ok').toString('base64'), nonceBase64: Buffer.alloc(12, 1).toString('base64'),
+      keyId: 'k1', createdAt: Date.now(), expiresAt: Date.now() + 60_000,
+    }
+    const bad1 = { ...valid, envelopeId: 'env-bad-type', ciphertextBase64: 12345 }
+    const bad2 = { envelopeId: 'env-bad-missing', owner: 'owner-a', pendingNodeIds: ['node-x'] }
+    writeFileSync(file, JSON.stringify({ v: 1, envelopes: [bad1, bad2, valid, null] }), { mode: 0o600 })
+
+    const store = new MailboxStore(file)
+    try {
+      expect(store.pull('owner-a', 'node-x').map(item => item.envelopeId)).toEqual(['env-valid'])
+      expect(() => store.put({
+        owner: 'owner-a', senderNodeId: 'mac', recipientNodeIds: ['node-x'],
+        ciphertextBase64: Buffer.from('next').toString('base64'), nonceBase64: valid.nonceBase64, keyId: 'k1',
+      })).not.toThrow()
+      expect(store.countForOwner('owner-a')).toBe(2)
+    } finally {
+      store.close()
     }
   })
 })
@@ -288,11 +386,10 @@ describe('mailbox HTTP routes & legacy revoke compatibility', () => {
     const { app, call } = await startHttp()
     try {
       const rA = app.store.register(hostDesc('SenderNode') as never)
-      const rB = app.store.register(hostDesc('ReceiverNode') as never)
+      app.store.register(hostDesc('ReceiverNode') as never)
       const tokA = (rA as { accessToken: string }).accessToken
       const aNodeId = app.store.listNodes().find(n => n.name === 'SenderNode')!.id
       const bNodeId = app.store.listNodes().find(n => n.name === 'ReceiverNode')!.id
-      void rB
 
       const baseBody = { senderNodeId: aNodeId, recipientNodeIds: [bNodeId], keyId: 'k1' }
       expect((await call('/api/v1/memory/mailbox/put', 'POST', {
@@ -301,18 +398,90 @@ describe('mailbox HTTP routes & legacy revoke compatibility', () => {
       expect((await call('/api/v1/memory/mailbox/put', 'POST', {
         ...baseBody, ciphertextBase64: ct, nonceBase64: Buffer.alloc(16).toString('base64'),
       }, tokA)).status).toBe(400)
+      // 17 'A' characters decode to 12 bytes in Buffer.from but are non-canonical base64.
+      expect((await call('/api/v1/memory/mailbox/put', 'POST', {
+        ...baseBody, ciphertextBase64: ct, nonceBase64: 'A'.repeat(17),
+      }, tokA)).status).toBe(400)
 
-      const overCt = Buffer.alloc(MAILBOX_MAX_CIPHERTEXT_BYTES + 1, 1).toString('base64')
-      const over = await call('/api/v1/memory/mailbox/put', 'POST', {
-        ...baseBody, ciphertextBase64: overCt, nonceBase64: nonce,
-      }, tokA)
-      expect(over.status).toBe(413)
-      expect((over.data.error as { code: string }).code).toBe('MAILBOX_PAYLOAD_TOO_LARGE')
+      for (const size of [MAILBOX_MAX_CIPHERTEXT_BYTES + 1, 300 * 1024]) {
+        const overCt = Buffer.alloc(size, 1).toString('base64')
+        const over = await call('/api/v1/memory/mailbox/put', 'POST', {
+          ...baseBody, ciphertextBase64: overCt, nonceBase64: nonce,
+        }, tokA)
+        expect(over.status).toBe(413)
+        expect((over.data.error as { code: string }).code).toBe('MAILBOX_PAYLOAD_TOO_LARGE')
+      }
 
       // Valid tiny 1-byte ciphertext still accepted.
       expect((await call('/api/v1/memory/mailbox/put', 'POST', {
         ...baseBody, ciphertextBase64: Buffer.from('a').toString('base64'), nonceBase64: nonce,
       }, tokA)).status).toBe(201)
+    } finally {
+      await app.close()
+    }
+  })
+
+  it('maps only known mailbox business codes and returns sanitized 500 for filesystem/internal errors', async () => {
+    const { app, call } = await startHttp()
+    try {
+      const rA = app.store.register(hostDesc('SenderNode') as never)
+      app.store.register(hostDesc('ReceiverNode') as never)
+      const tokA = (rA as { accessToken: string }).accessToken
+      const aNodeId = app.store.listNodes().find(n => n.name === 'SenderNode')!.id
+      const bNodeId = app.store.listNodes().find(n => n.name === 'ReceiverNode')!.id
+      const body = { senderNodeId: aNodeId, recipientNodeIds: [bNodeId], ciphertextBase64: ct, nonceBase64: nonce, keyId: 'k1' }
+
+      const spy = vi.spyOn(app.mailbox, 'put')
+      spy.mockImplementationOnce(() => {
+        throw new Error("ENOSPC: no space left on device, open '/data/state.json.mailbox.json.tmp'")
+      })
+      const fsErr = await call('/api/v1/memory/mailbox/put', 'POST', body, tokA)
+      expect(fsErr.status).toBe(500)
+      expect(fsErr.data.error.code).toBe('INTERNAL_ERROR')
+      expect(fsErr.data.error.retryable).toBe(true)
+      expect(JSON.stringify(fsErr.data)).not.toContain('ENOSPC')
+      expect(JSON.stringify(fsErr.data)).not.toContain('state.json')
+
+      spy.mockImplementationOnce(() => { throw new Error('MAILBOX_CAPACITY_EXCEEDED') })
+      const capErr = await call('/api/v1/memory/mailbox/put', 'POST', body, tokA)
+      expect(capErr.status).toBe(429)
+      expect(capErr.data.error.code).toBe('MAILBOX_CAPACITY_EXCEEDED')
+      expect(capErr.data.error.retryable).toBe(true)
+
+      spy.mockImplementationOnce(() => { throw new Error('MAILBOX_CIPHERTEXT_INVALID') })
+      const invalidErr = await call('/api/v1/memory/mailbox/put', 'POST', body, tokA)
+      expect(invalidErr.status).toBe(400)
+      expect(invalidErr.data.error.code).toBe('MAILBOX_CIPHERTEXT_INVALID')
+      spy.mockRestore()
+    } finally {
+      vi.restoreAllMocks()
+      await app.close()
+    }
+  })
+
+  it('applies a dedicated per-device write rate limit on mailbox/put without blocking sibling devices', async () => {
+    const { app, call } = await startHttp()
+    try {
+      const rA1 = app.store.register(hostDesc('WriterOne') as never)
+      const rA2 = app.store.register(hostDesc('WriterTwo') as never)
+      app.store.register(hostDesc('ReceiverNode') as never)
+      const tok1 = (rA1 as { accessToken: string }).accessToken
+      const tok2 = (rA2 as { accessToken: string }).accessToken
+      const n1 = app.store.listNodes().find(n => n.name === 'WriterOne')!.id
+      const n2 = app.store.listNodes().find(n => n.name === 'WriterTwo')!.id
+      const receiverId = app.store.listNodes().find(n => n.name === 'ReceiverNode')!.id
+      const bodyFor = (sender: string) => ({
+        senderNodeId: sender, recipientNodeIds: [receiverId], ciphertextBase64: ct, nonceBase64: nonce, keyId: 'k1',
+      })
+
+      for (let i = 0; i < 60; i += 1) {
+        expect((await call('/api/v1/memory/mailbox/put', 'POST', bodyFor(n1), tok1)).status).toBe(201)
+      }
+      const limited = await call('/api/v1/memory/mailbox/put', 'POST', bodyFor(n1), tok1)
+      expect(limited.status).toBe(429)
+      expect(limited.data.error.code).toBe('RATE_LIMITED')
+
+      expect((await call('/api/v1/memory/mailbox/put', 'POST', bodyFor(n2), tok2)).status).toBe(201)
     } finally {
       await app.close()
     }

@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 export const MAILBOX_MAX_CIPHERTEXT_BYTES = 256 * 1024
 export const MAILBOX_MAX_PER_OWNER = 200
-export const MAILBOX_MAX_BYTES_PER_OWNER = 4 * 1024 * 1024
-export const MAILBOX_MAX_TOTAL_ENVELOPES = 2_000
+export const MAILBOX_MAX_BYTES_PER_OWNER = 2 * 1024 * 1024
+export const MAILBOX_MAX_TOTAL_ENVELOPES = 4_000
 export const MAILBOX_MAX_TOTAL_BYTES = 16 * 1024 * 1024
 export const MAILBOX_DEFAULT_TTL_MS = 7 * 24 * 60 * 60_000
 export const MAILBOX_MAX_TTL_MS = 14 * 24 * 60 * 60_000
 
 function base64ByteLength(value: string): number {
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
-  return Math.floor((value.length * 3) / 4) - padding
+  return Math.max(0, Buffer.byteLength(value, 'base64'))
 }
 
 export interface MailboxEnvelope {
@@ -83,6 +82,7 @@ export class MailboxStore {
           item !== null && typeof item === 'object'
           && typeof (item as MailboxEnvelope).envelopeId === 'string'
           && typeof (item as MailboxEnvelope).owner === 'string'
+          && typeof (item as MailboxEnvelope).ciphertextBase64 === 'string'
           && Array.isArray((item as MailboxEnvelope).pendingNodeIds),
         )
         this.persisted = true
@@ -96,25 +96,39 @@ export class MailboxStore {
     if (this.file === undefined) return
     // Stay strictly zero-write until at least one envelope has actually been stored.
     if (!this.persisted && this.envelopes.length === 0) return
-    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
     const tmp = `${this.file}.tmp`
-    writeFileSync(tmp, JSON.stringify({ v: 1, envelopes: this.envelopes }), { mode: 0o600 })
-    renameSync(tmp, this.file)
-    this.persisted = true
+    try {
+      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
+      writeFileSync(tmp, JSON.stringify({ v: 1, envelopes: this.envelopes }), { mode: 0o600 })
+      renameSync(tmp, this.file)
+      this.persisted = true
+    } catch (error) {
+      try { unlinkSync(tmp) } catch { /* ignore cleanup failure (e.g. ENOENT or EISDIR) */ }
+      throw error
+    }
   }
 
-  private sweepExpired(now = Date.now(), persist = true): boolean {
+  private commit(next: MailboxEnvelope[]): void {
+    const previous = this.envelopes
+    this.envelopes = next
+    try {
+      this.flush()
+    } catch (error) {
+      this.envelopes = previous
+      throw error
+    }
+  }
+
+  private sweepExpired(now = Date.now()): boolean {
     if (!this.loaded && this.envelopes.length === 0) return false
-    const before = this.envelopes.length
-    this.envelopes = this.envelopes.filter(item => item.expiresAt > now && item.pendingNodeIds.length > 0)
-    const changed = this.envelopes.length !== before
-    if (changed && persist) this.flush()
-    return changed
+    const next = this.envelopes.filter(item => item.expiresAt > now && item.pendingNodeIds.length > 0)
+    if (next.length === this.envelopes.length) return false
+    this.commit(next)
+    return true
   }
 
   put(input: MailboxPutInput, now = Date.now()): { envelopeId: string; expiresAt: number } {
     this.ensureLoaded()
-    this.sweepExpired(now, false)
     const ciphertextBytes = Buffer.from(input.ciphertextBase64, 'base64')
     if (ciphertextBytes.byteLength === 0) {
       throw new Error('MAILBOX_CIPHERTEXT_INVALID')
@@ -126,19 +140,22 @@ export class MailboxStore {
     if (recipients.length === 0) {
       throw new Error('MAILBOX_NO_RECIPIENTS')
     }
+    const active = this.envelopes.filter(item => item.expiresAt > now && item.pendingNodeIds.length > 0)
     const newBytes = ciphertextBytes.byteLength
-    const ownerOthers = this.envelopes
-      .filter(item => item.owner === input.owner)
-      .sort((a, b) => b.createdAt - a.createdAt)
+    const ownerOthers = active
+      .map((item, index) => ({ item, index }))
+      .filter(entry => entry.item.owner === input.owner)
+      .sort((a, b) => (b.item.createdAt - a.item.createdAt) || (b.index - a.index))
+      .map(entry => entry.item)
     const ownerKeepIds = new Set<string>()
     let ownerBytes = newBytes
     for (const item of ownerOthers) {
       const size = base64ByteLength(item.ciphertextBase64)
-      if (ownerKeepIds.size + 1 >= MAILBOX_MAX_PER_OWNER || ownerBytes + size > MAILBOX_MAX_BYTES_PER_OWNER) continue
+      if (ownerKeepIds.size + 1 >= MAILBOX_MAX_PER_OWNER || ownerBytes + size > MAILBOX_MAX_BYTES_PER_OWNER) break
       ownerKeepIds.add(item.envelopeId)
       ownerBytes += size
     }
-    const kept = this.envelopes.filter(item => item.owner !== input.owner || ownerKeepIds.has(item.envelopeId))
+    const kept = active.filter(item => item.owner !== input.owner || ownerKeepIds.has(item.envelopeId))
     let totalBytes = newBytes
     for (const item of kept) totalBytes += base64ByteLength(item.ciphertextBase64)
     if (kept.length + 1 > MAILBOX_MAX_TOTAL_ENVELOPES || totalBytes > MAILBOX_MAX_TOTAL_BYTES) {
@@ -159,8 +176,7 @@ export class MailboxStore {
       createdAt: now,
       expiresAt: now + ttlMs,
     }
-    this.envelopes = [...kept, envelope]
-    this.flush()
+    this.commit([...kept, envelope])
     return { envelopeId: envelope.envelopeId, expiresAt: envelope.expiresAt }
   }
 
@@ -200,8 +216,7 @@ export class MailboxStore {
         kept.push(item)
       }
     }
-    this.envelopes = kept
-    if (changed) this.flush()
+    if (changed) this.commit(kept)
     return { deleted, remaining: kept.filter(item => item.owner === owner).length }
   }
 
@@ -221,16 +236,14 @@ export class MailboxStore {
         kept.push(item)
       }
     }
-    this.envelopes = kept
-    if (changed) this.flush()
+    if (changed) this.commit(kept)
   }
 
   clearOwner(owner: string): { deleted: number } {
     this.ensureLoaded()
-    const before = this.envelopes.length
-    this.envelopes = this.envelopes.filter(item => item.owner !== owner)
-    const deleted = before - this.envelopes.length
-    if (deleted > 0) this.flush()
+    const next = this.envelopes.filter(item => item.owner !== owner)
+    const deleted = this.envelopes.length - next.length
+    if (deleted > 0) this.commit(next)
     return { deleted }
   }
 

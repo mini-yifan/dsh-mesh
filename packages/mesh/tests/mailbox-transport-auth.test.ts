@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IdentityStore, ServerCredentialStore } from 'ds-harness-remote/internal'
 import { MeshService } from '../src/service.js'
 import { serverScopedDirectory } from '../src/state.js'
@@ -13,6 +13,8 @@ import type { MailboxTransport } from '../src/super-memory-manager.js'
 const cleanups: Array<() => Promise<void>> = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   while (cleanups.length > 0) {
     await cleanups.pop()!()
   }
@@ -230,5 +232,74 @@ describe('mailbox transport authentication & error propagation', () => {
     expect(mock.pullTokens).toHaveLength(0)
     expect(mock.putTokens).toHaveLength(0)
     expect(mock.refreshCalls).toHaveLength(0)
+  })
+
+  it('does not load or create identity files until a mailbox method is actually called', async () => {
+    const mock = await startMockServer('init-refresh-token-000001')
+    const stateDir = makeTempDir()
+    const spy = vi.spyOn(IdentityStore.prototype, 'loadOrCreate')
+    const fakeThis = {
+      state: { serverUrl: mock.serverUrl, fingerprint: '' },
+      config: { stateDir },
+      memoryPrefs: () => ({ ...defaultMemoryPrefs(), offlineMailboxEnabled: true }),
+      effectiveNodeName: () => 'TestMac',
+    }
+    const builder = (MeshService.prototype as unknown as {
+      buildMailboxTransport(this: unknown): MailboxTransport | undefined
+    }).buildMailboxTransport
+
+    const transport = builder.call(fakeThis)
+    expect(transport).toBeDefined()
+    await new Promise(r => setTimeout(r, 20))
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('uses normalized clientApi.baseUrl for requests even when state.serverUrl has a trailing slash', async () => {
+    const mock = await startMockServer('init-refresh-token-000001')
+    const stateDir = makeTempDir()
+    const serverUrlWithSlash = `${mock.serverUrl}/`
+    const { transport, store, deviceId } = await makeTransport(stateDir, serverUrlWithSlash)
+    await seedCredentials(store, mock.serverUrl, deviceId, {
+      accessToken: 'init-access-token-000001',
+      accessTokenExpiresAt: Date.now() + 3_600_000,
+      refreshToken: 'init-refresh-token-000001',
+    })
+    mock.setAcceptedTokens(['init-access-token-000001'])
+
+    const items = await transport.pull()
+    expect(items).toHaveLength(1)
+    expect(mock.pullTokens).toEqual(['init-access-token-000001'])
+  })
+
+  it('passes a 15s timeout AbortSignal to fetch and rejects when the timeout fires on a hung request', async () => {
+    const mock = await startMockServer('init-refresh-token-000001')
+    const stateDir = makeTempDir()
+    const { transport, store, deviceId } = await makeTransport(stateDir, mock.serverUrl)
+    await seedCredentials(store, mock.serverUrl, deviceId, {
+      accessToken: 'init-access-token-000001',
+      accessTokenExpiresAt: Date.now() + 3_600_000,
+      refreshToken: 'init-refresh-token-000001',
+    })
+    mock.setAcceptedTokens(['init-access-token-000001'])
+
+    const controller = new AbortController()
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const seenSignals: Array<AbortSignal | null | undefined> = []
+    vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      seenSignals.push(signal)
+      if (!signal) {
+        reject(new Error('fetch called without timeout signal'))
+        return
+      }
+      signal.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')))
+    }))
+
+    const pending = transport.pull()
+    await vi.waitFor(() => expect(seenSignals).toHaveLength(1))
+    expect(timeoutSpy).toHaveBeenCalledWith(15_000)
+    expect(seenSignals[0]).toBe(controller.signal)
+    controller.abort(new Error('mailbox timeout'))
+    await expect(pending).rejects.toThrow('mailbox timeout')
   })
 })

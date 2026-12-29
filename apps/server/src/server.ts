@@ -14,7 +14,7 @@ import { readAccountEnv, type AccountEnv } from './account-config.js'
 import { Gateway } from './gateway.js'
 import { buildIceServers, parseIceConfig, type IceConfig } from './ice.js'
 import { Logger, type LogLevel } from './logger.js'
-import { MailboxStore, MAILBOX_MAX_CIPHERTEXT_BYTES, MAILBOX_MAX_TTL_MS } from './mailbox-store.js'
+import { MailboxStore, MAILBOX_MAX_TTL_MS } from './mailbox-store.js'
 import {
   FORCE_TERMINATE_GRACE_MS_RANGE,
   HEARTBEAT_DISCONNECT_MS_MAX,
@@ -120,11 +120,17 @@ const renameSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict
 const mailboxPutSchema = z.object({
   senderNodeId: z.string().trim().min(1).max(128),
   recipientNodeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(64),
-  ciphertextBase64: z.string().min(1).max(Math.ceil(MAILBOX_MAX_CIPHERTEXT_BYTES / 3) * 4 + 16).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-  nonceBase64: z.string().min(1).max(64).regex(/^[A-Za-z0-9+/]+={0,2}$/).refine(value => Buffer.from(value, 'base64').byteLength === 12),
+  ciphertextBase64: z.string().min(1).max(512 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  nonceBase64: z.string().length(16).regex(/^[A-Za-z0-9+/]+$/),
   keyId: z.string().trim().min(1).max(64),
   ttlMs: z.number().int().min(60_000).max(MAILBOX_MAX_TTL_MS).optional(),
 }).strict()
+const MAILBOX_BUSINESS_ERROR_STATUS: Record<string, number> = {
+  MAILBOX_PAYLOAD_TOO_LARGE: 413,
+  MAILBOX_CAPACITY_EXCEEDED: 429,
+  MAILBOX_CIPHERTEXT_INVALID: 400,
+  MAILBOX_NO_RECIPIENTS: 400,
+}
 const mailboxAckSchema = z.object({
   envelopeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(200),
 }).strict()
@@ -591,6 +597,7 @@ export function createRemoteServer(config: Config) {
     }
     if (method === 'POST' && path === '/api/v1/memory/mailbox/put') {
       const source = deviceAuth(req)
+      rate(`mailbox-put:${source.descriptor.deviceId}`, 60)
       const owner = source.owner ?? hash(store.account)
       const input = mailboxPutSchema.parse(await body(req, 512 * 1024))
       const senderNode = store.nodeForDevice(source.descriptor.deviceId, source.owner)
@@ -610,8 +617,9 @@ export function createRemoteServer(config: Config) {
         })
         json(res, 201, result); return
       } catch (error) {
-        const code = error instanceof Error ? error.message : 'MAILBOX_ERROR'
-        const status = code === 'MAILBOX_PAYLOAD_TOO_LARGE' ? 413 : code === 'MAILBOX_CAPACITY_EXCEEDED' ? 429 : 400
+        const code = error instanceof Error ? error.message : ''
+        const status = MAILBOX_BUSINESS_ERROR_STATUS[code]
+        if (status === undefined) throw error
         throw new ApiError(code, status)
       }
     }
