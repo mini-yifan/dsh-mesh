@@ -215,20 +215,23 @@ export class ClientConnection {
     if (this.context.config.forceRelay || signal?.aborted) return undefined
     let upgradeClient: RemoteClientCore | undefined
     let upgradeClosed = false
-    const onAbort = () => { void upgradeClient?.close().catch(() => undefined) }
-    signal?.addEventListener('abort', onAbort, { once: true })
+    const directAbort = new AbortController()
+    const onCallerAbort = () => directAbort.abort()
+    const onDirectAbort = () => { void upgradeClient?.close().catch(() => undefined) }
+    signal?.addEventListener('abort', onCallerAbort, { once: true })
+    directAbort.signal.addEventListener('abort', onDirectAbort, { once: true })
     try {
       const identity = this.context.requireIdentity()
-      const serverDevice = (await this.context.server.listDevices(signal)).find(device => device.deviceId === targetDeviceId)
-      if (signal?.aborted || serverDevice === undefined) return undefined
-      const target = await this.authorizeHostPeer(serverDevice, signal)
-      if (signal?.aborted) return undefined
-      const presence = await this.context.server.presenceFor(targetDeviceId, signal)
-      if (signal?.aborted || !presence.online) return undefined
+      const serverDevice = (await this.context.server.listDevices(directAbort.signal)).find(device => device.deviceId === targetDeviceId)
+      if (directAbort.signal.aborted || serverDevice === undefined) return undefined
+      const target = await this.authorizeHostPeer(serverDevice, directAbort.signal)
+      if (directAbort.signal.aborted) return undefined
+      const presence = await this.context.server.presenceFor(targetDeviceId, directAbort.signal)
+      if (directAbort.signal.aborted || !presence.online) return undefined
       const credentials = await this.context.server.authenticate(identity)
-      if (signal?.aborted) return undefined
+      if (directAbort.signal.aborted) return undefined
       const rtcFactory = await this.context.rtcFactoryProvider({ routeTargets: [this.context.server.baseUrl] }).catch(() => undefined)
-      if (signal?.aborted || rtcFactory === undefined) return undefined
+      if (directAbort.signal.aborted || rtcFactory === undefined) return undefined
       const transport = new AdaptiveTransport(
         websocketUrl(this.context.server.baseUrl),
         {
@@ -238,23 +241,28 @@ export class ClientConnection {
           refreshAccessToken: async () => (await this.context.server.authenticate(identity)).accessToken,
           targetDeviceId,
           forceRelay: false,
+          signal: directAbort.signal,
           ...(this.context.createWebSocket === undefined ? {} : { createWebSocket: this.context.createWebSocket }),
-          preferredTransports: ['lan', 'p2p'],
-          negotiateTimeoutMs: Math.min(DIRECT_WEBRTC_NEGOTIATE_TIMEOUT_MS, 8_000),
+          // Server gateway requires 'relay' in preferredTransports to accept connect.request;
+          // onWebRtcFallback aborts immediately so we never open a duplicate Relay tunnel.
+          preferredTransports: ['lan', 'p2p', 'relay'],
+          negotiateTimeoutMs: Math.min(DIRECT_WEBRTC_NEGOTIATE_TIMEOUT_MS, 10_000),
           rtcFactory,
           fetchIceServers: async connectionId => stunOnlyIceServers(await this.context.server.turnCredentials(connectionId)),
-          onWebRtcFallback: error => {
-            this.context.logger.debug('remote Harness direct upgrade fallback skipped', {
+          onWebRtcFallback: (error, diagnostics) => {
+            this.context.logger.info('remote Harness direct upgrade fallback skipped; staying on relay', {
               targetDeviceId: shortId(target.deviceId),
               reason: diagnosticReason(error),
+              ...webrtcDiagnosticsLogFields(diagnostics),
             })
+            directAbort.abort()
           },
         },
       )
       upgradeClient = new RemoteClientCore(new ClientSecureTransport(transport, identity, target), 60_000)
       upgradeClient.onClose(() => { upgradeClosed = true })
       await upgradeClient.connect()
-      if (signal?.aborted || upgradeClosed) {
+      if (directAbort.signal.aborted || upgradeClosed) {
         await upgradeClient.close().catch(() => undefined)
         return undefined
       }
@@ -264,7 +272,7 @@ export class ClientConnection {
         return undefined
       }
       const features = await probeRemoteHostFeatures(upgradeClient, serverDevice.clientVersion)
-      if (signal?.aborted || upgradeClosed) {
+      if (directAbort.signal.aborted || upgradeClosed) {
         await upgradeClient.close().catch(() => undefined)
         return undefined
       }
@@ -282,8 +290,8 @@ export class ClientConnection {
         ...(serverDevice.harnessVersion === undefined ? {} : { harnessVersion: serverDevice.harnessVersion }),
       }
     } catch (error) {
-      if (!signal?.aborted) {
-        this.context.logger.debug('remote Harness background direct upgrade skipped; staying on relay', {
+      if (!signal?.aborted && !directAbort.signal.aborted) {
+        this.context.logger.info('remote Harness background direct upgrade skipped; staying on relay', {
           targetDeviceId: shortId(targetDeviceId),
           reason: error instanceof Error ? diagnosticReason(error) : 'unknown',
         })
@@ -291,7 +299,8 @@ export class ClientConnection {
       await upgradeClient?.close().catch(() => undefined)
       return undefined
     } finally {
-      signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onCallerAbort)
+      directAbort.signal.removeEventListener('abort', onDirectAbort)
     }
   }
 
