@@ -11,9 +11,11 @@ import { z } from 'zod'
 export const REMOTE_INPUT_CAPABILITY = 'mesh.input.v1' as const
 export const REMOTE_INPUT_STATUS_METHOD = 'mesh.input.status' as const
 export const REMOTE_INPUT_SEND_METHOD = 'mesh.input.send' as const
+export const REMOTE_INPUT_APPS_METHOD = 'mesh.input.apps' as const
 export const REMOTE_INPUT_METHODS = [
   REMOTE_INPUT_STATUS_METHOD,
   REMOTE_INPUT_SEND_METHOD,
+  REMOTE_INPUT_APPS_METHOD,
 ] as const
 
 export type RemoteInputMethod = typeof REMOTE_INPUT_METHODS[number]
@@ -56,8 +58,15 @@ export const remoteInputEventSchema = z.discriminatedUnion('type', [
   }).strict(),
   z.object({
     type: z.literal('orb'),
-    action: z.enum(['pin', 'draft']),
+    action: z.enum(['pin', 'draft', 'send']),
     text: z.string().min(1).max(8000).optional(),
+  }).strict(),
+  z.object({
+    type: z.literal('app'),
+    action: z.literal('launch'),
+    appId: z.string().min(1).max(128),
+    target: z.string().min(1).max(512).optional(),
+    name: z.string().min(1).max(128).optional(),
   }).strict(),
   z.object({
     type: z.literal('releaseAll'),
@@ -73,6 +82,26 @@ export const remoteInputSendParams = z.object({
 export type RemoteInputSendParams = z.infer<typeof remoteInputSendParams>
 
 export const remoteInputStatusParams = z.object({}).strict()
+
+export const remoteInputAppsParams = z.object({
+  includeAll: z.boolean().optional(),
+}).strict()
+
+export type RemoteInputAppsParams = z.infer<typeof remoteInputAppsParams>
+
+export interface RemoteDesktopApp {
+  id: string
+  name: string
+  target: string
+  isAi: boolean
+  isDefault?: boolean
+  iconPngBase64?: string
+}
+
+export interface RemoteDesktopAppsResult {
+  platform: string
+  apps: RemoteDesktopApp[]
+}
 
 export interface RemoteInputStatusResult {
   supported: boolean
@@ -90,5 +119,6 @@ export interface RemoteInputSendResult {
 export interface RemoteInputHandler {
   status(): Promise<RemoteInputStatusResult> | RemoteInputStatusResult
   apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult>
+  listApps?(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> | RemoteDesktopAppsResult
   releaseAll(): Promise<void> | void
 }

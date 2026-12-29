@@ -213,6 +213,7 @@ export const rpcMethods = [
   'mesh.exec.run',
   'mesh.input.status',
   'mesh.input.send',
+  'mesh.input.apps',
 ] as const
 
 export const remoteEvents = [

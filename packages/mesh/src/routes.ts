@@ -312,6 +312,12 @@ export function registerMeshRoutes(
           json(res, 200, await service.remoteInputStatus(decodeURIComponent(remoteInputStatus[1]!)))
           return
         }
+        const remoteInputApps = /^\/remote-input\/([^/]+)\/apps$/.exec(path)
+        if (method === 'GET' && remoteInputApps !== null) {
+          const includeAll = url.searchParams.get('all') === '1' || url.searchParams.get('all') === 'true'
+          json(res, 200, await service.listRemoteApps(decodeURIComponent(remoteInputApps[1]!), { includeAll }))
+          return
+        }
         const remoteInputSend = /^\/remote-input\/([^/]+)$/.exec(path)
         if (method === 'POST' && remoteInputSend !== null) {
           const input = record(await body(req))

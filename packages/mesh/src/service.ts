@@ -18,10 +18,11 @@ import type { ResolvedMeshConfig } from './config.js'
 import { MeshAuditLog, type MeshAuditEntry, type MeshAuditInput, type MeshAuditQuery } from './audit-log.js'
 import {
   DIRECT_EXEC_CAPABILITY, DIRECT_FS_CAPABILITY, EXEC_METHOD,
-  REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
+  REMOTE_INPUT_APPS_METHOD, REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
   remoteInputSendParams,
   RemoteFsBridge, RemoteExecBridge, BackupHostBridge,
   type FsMethod, type BackupHostConfig, type DropReceivedEvent,
+  type RemoteDesktopApp, type RemoteDesktopAppsResult,
   type RemoteInputEvent, type RemoteInputSendResult, type RemoteInputStatusResult,
 } from 'ds-harness-remote/internal'
 import { DropClient, inspectDropPaths, type DropInspectResult, type DropJobRecord, type DropStartResult } from './drop-client.js'
@@ -893,6 +894,52 @@ export class MeshService {
           transport,
         }
       }
+      throw mapRemoteInputRpcError(error)
+    }
+  }
+
+  /** Discover installed AI (and optionally all) desktop applications on a paired computer. */
+  async listRemoteApps(
+    nodeId: string,
+    options?: { includeAll?: boolean },
+  ): Promise<RemoteDesktopAppsResult & { transport: string }> {
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('peer_offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('peer_offline', 'The target device has no active secure connection.', 503)
+    }
+    const transport = this.transportModeFor(nodeId) ?? 'Relay'
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number },
+    ) => Promise<unknown>
+    try {
+      const result = await rpc(
+        REMOTE_INPUT_APPS_METHOD,
+        options?.includeAll ? { includeAll: true } : {},
+        undefined,
+        { timeoutMs: 15_000 },
+      ) as Partial<RemoteDesktopAppsResult> | null
+      const apps: RemoteDesktopApp[] = Array.isArray(result?.apps)
+        ? result.apps.filter((item): item is RemoteDesktopApp =>
+            item !== null &&
+            typeof item === 'object' &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            typeof item.target === 'string',
+          )
+        : []
+      return {
+        platform: typeof result?.platform === 'string' && result.platform !== '' ? result.platform : peer.node.platform,
+        apps,
+        transport,
+      }
+    } catch (error) {
       throw mapRemoteInputRpcError(error)
     }
   }

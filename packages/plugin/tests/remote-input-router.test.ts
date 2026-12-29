@@ -26,6 +26,12 @@ describe('RpcRouter remote input', () => {
       type: 'rpc.error',
       payload: { code: 'FEATURE_NOT_SUPPORTED' },
     })
+
+    const apps = await router.handle(createRpcRequest('mesh.input.apps', {}))
+    expect(apps).toMatchObject({
+      type: 'rpc.error',
+      payload: { code: 'FEATURE_NOT_SUPPORTED' },
+    })
   })
 
   it('forwards status and batched input events to the dynamic handler', async () => {
@@ -38,6 +44,17 @@ describe('RpcRouter remote input', () => {
     const handler: RemoteInputHandler = {
       status: vi.fn(() => ({ supported: true, platform: 'darwin', accessibilityGranted: true })),
       apply: vi.fn(async (events) => ({ ok: true as const, applied: events.length })),
+      listApps: vi.fn(async (opts) => ({
+        platform: 'darwin',
+        apps: opts?.includeAll
+          ? [
+              { id: 'deepseek-harness', name: 'DeepSeek Harness', target: '/Applications/DeepSeek Harness.app', isAi: true, isDefault: true },
+              { id: 'app-safari', name: 'Safari', target: '/Applications/Safari.app', isAi: false },
+            ]
+          : [
+              { id: 'deepseek-harness', name: 'DeepSeek Harness', target: '/Applications/DeepSeek Harness.app', isAi: true, isDefault: true },
+            ],
+      })),
       releaseAll: vi.fn(),
     }
     const router = new RpcRouter(
@@ -74,16 +91,33 @@ describe('RpcRouter remote input', () => {
       { type: 'text' as const, text: '你好世界', submit: false },
       { type: 'orb' as const, action: 'pin' as const },
       { type: 'orb' as const, action: 'draft' as const, text: '帮我看下桌面' },
+      { type: 'orb' as const, action: 'send' as const, text: '直接执行这个任务' },
+      { type: 'app' as const, action: 'launch' as const, appId: 'cursor', target: '/Applications/Cursor.app', name: 'Cursor' },
     ]
     const send = await router.handle(createRpcRequest('mesh.input.send', { events }))
     expect(handler.apply).toHaveBeenCalledWith(events)
     expect(send).toMatchObject({
       type: 'rpc.response',
-      payload: { result: { ok: true, applied: 6 } },
+      payload: { result: { ok: true, applied: 8 } },
     })
-    // High-frequency input events log at debug level only (status logs once at info).
-    expect(logger.info).toHaveBeenCalledTimes(1)
+
+    const aiApps = await router.handle(createRpcRequest('mesh.input.apps', {}))
+    expect(aiApps).toMatchObject({
+      type: 'rpc.response',
+      payload: {
+        result: {
+          platform: 'darwin',
+          apps: [{ id: 'deepseek-harness', isDefault: true }],
+        },
+      },
+    })
+    const allApps = await router.handle(createRpcRequest('mesh.input.apps', { includeAll: true }))
+    expect(handler.listApps).toHaveBeenLastCalledWith({ includeAll: true })
+    expect((allApps as { payload: { result: { apps: unknown[] } } }).payload.result.apps).toHaveLength(2)
+
+    // High-frequency input events log at debug level only (status + apps log at info).
     expect(logger.info).toHaveBeenCalledWith('host rpc ok', expect.objectContaining({ method: 'mesh.input.status' }))
+    expect(logger.info).toHaveBeenCalledWith('host rpc ok', expect.objectContaining({ method: 'mesh.input.apps' }))
     expect(logger.debug).toHaveBeenCalledOnce()
   })
 

@@ -30,10 +30,12 @@ import {
   DROP_BINARY_CAPABILITY, DROP_RECEIVE_CAPABILITY, DROP_RPC_METHODS, type DropRpcMethod,
 } from './drop-contract.js'
 import {
+  REMOTE_INPUT_APPS_METHOD,
   REMOTE_INPUT_CAPABILITY,
   REMOTE_INPUT_METHODS,
   REMOTE_INPUT_SEND_METHOD,
   REMOTE_INPUT_STATUS_METHOD,
+  remoteInputAppsParams,
   remoteInputSendParams,
   remoteInputStatusParams,
   type RemoteInputHandler,
@@ -345,6 +347,9 @@ export class RpcRouter {
       case REMOTE_INPUT_SEND_METHOD: {
         return this.invokeRemoteInputSend(params)
       }
+      case REMOTE_INPUT_APPS_METHOD: {
+        return this.invokeRemoteInputApps(params)
+      }
       default: throw new RpcError('METHOD_NOT_FOUND', 'The requested method does not exist.')
     }
   }
@@ -363,6 +368,27 @@ export class RpcRouter {
         ? error.code
         : undefined
       const message = error instanceof Error ? error.message : 'Remote input failed.'
+      if (code === 'PERMISSION_DENIED' || code === 'FEATURE_NOT_SUPPORTED' || code === 'INVALID_MESSAGE') {
+        throw new RpcError(code, message)
+      }
+      throw error
+    }
+  }
+
+  private async invokeRemoteInputApps(params: unknown): Promise<unknown> {
+    const parsed = remoteInputAppsParams.parse(params ?? {})
+    const handler = this.remoteInput?.()
+    if (handler === undefined || typeof handler.listApps !== 'function') {
+      throw new RpcError('FEATURE_NOT_SUPPORTED', 'Remote app discovery is unavailable on this Host.')
+    }
+    try {
+      return await handler.listApps(parsed)
+    } catch (error: unknown) {
+      if (error instanceof RpcError) throw error
+      const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : undefined
+      const message = error instanceof Error ? error.message : 'Remote app discovery failed.'
       if (code === 'PERMISSION_DENIED' || code === 'FEATURE_NOT_SUPPORTED' || code === 'INVALID_MESSAGE') {
         throw new RpcError(code, message)
       }

@@ -84,4 +84,30 @@ describe('/.dsh-mesh/v1/remote-input routes', () => {
     expect(result.status).toBe(403)
     expect(result.body.error).toBe('permission_denied')
   })
+
+  it('lists installed desktop apps and forwards includeAll query flag', async () => {
+    const listRemoteApps = vi.fn(async (_nodeId: string, opts?: { includeAll?: boolean }) => ({
+      platform: 'darwin',
+      transport: 'LAN',
+      apps: opts?.includeAll
+        ? [
+            { id: 'deepseek-harness', name: 'DeepSeek Harness', target: '/Applications/DeepSeek Harness.app', isAi: true, isDefault: true },
+            { id: 'app-safari', name: 'Safari', target: '/Applications/Safari.app', isAi: false },
+          ]
+        : [
+            { id: 'deepseek-harness', name: 'DeepSeek Harness', target: '/Applications/DeepSeek Harness.app', isAi: true, isDefault: true },
+          ],
+    }))
+    const call = setup({ listRemoteApps } as never)
+
+    const aiOnly = await call('GET', '/.dsh-mesh/v1/remote-input/mac%20mini/apps')
+    expect(aiOnly.status).toBe(200)
+    expect(listRemoteApps).toHaveBeenCalledWith('mac mini', { includeAll: false })
+    expect(aiOnly.body.apps).toHaveLength(1)
+
+    const all = await call('GET', '/.dsh-mesh/v1/remote-input/mac-1/apps?all=1')
+    expect(all.status).toBe(200)
+    expect(listRemoteApps).toHaveBeenCalledWith('mac-1', { includeAll: true })
+    expect(all.body.apps).toHaveLength(2)
+  })
 })
