@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SuperMemoryManager, type MailboxTransport } from '../src/super-memory-manager.js'
+import { encryptEnvelope, loadOrCreateSyncKey } from '../src/memory-crypto.js'
 import { defaultBackupPrefs, defaultMemoryPrefs, type MemoryPrefs } from '../src/memory-types.js'
 import type { MemoryRpcMethod } from 'ds-harness-remote/internal'
 
@@ -196,6 +197,58 @@ describe('Equal-peer watermark sync, multi-hop gossip & optional offline mailbox
     } finally {
       mac.close()
       phone.close()
+    }
+  })
+
+  it('records mailbox pull/ack errors in status while preserving syncAll summary contract', async () => {
+    const stateDir = tempDir()
+    const key = loadOrCreateSyncKey(stateDir)
+    const onPrefs: MemoryPrefs = { ...defaultMemoryPrefs(), offlineMailboxEnabled: true }
+    let mode: 'pull-fail' | 'ack-fail' | 'ok' = 'pull-fail'
+    let ackCalls = 0
+    const envelope = { envelopeId: 'e-1', senderNodeId: 'mac', ...encryptEnvelope(key, { ops: [] }) }
+    const failingMailbox: MailboxTransport = {
+      put: async () => ({ envelopeId: 'unused', expiresAt: Date.now() + 1000 }),
+      pull: async () => {
+        if (mode === 'pull-fail') throw new Error('MAILBOX_PULL_401')
+        return [envelope]
+      },
+      ack: async () => {
+        ackCalls += 1
+        if (mode === 'ack-fail') throw new Error('MAILBOX_ACK_500')
+        return { deleted: 1 }
+      },
+    }
+
+    const manager = new SuperMemoryManager({
+      stateDir,
+      selfNodeId: () => 'phone',
+      selfDeviceName: () => 'Phone',
+      nodes: () => [],
+      memoryPrefs: () => onPrefs,
+      backupPrefs: () => defaultBackupPrefs(),
+      backupTarget: () => undefined,
+      peerMemoryClient: () => undefined,
+      mailbox: () => failingMailbox,
+    })
+    try {
+      const summary1 = await manager.syncAll()
+      expect(summary1).toEqual({ peersSynced: 0, pulled: 0, pushed: 0, mailboxPulled: 0 })
+      expect(manager.status().error).toBe('MAILBOX_PULL_401')
+      expect(ackCalls).toBe(0)
+
+      mode = 'ack-fail'
+      const summary2 = await manager.syncAll()
+      expect(summary2).toEqual({ peersSynced: 0, pulled: 0, pushed: 0, mailboxPulled: 0 })
+      expect(manager.status().error).toBe('MAILBOX_ACK_500')
+      expect(manager.status().pendingMailboxCount).toBe(0)
+
+      mode = 'ok'
+      await manager.syncAll()
+      expect(manager.status().error).toBeUndefined()
+      expect(ackCalls).toBe(2)
+    } finally {
+      manager.close()
     }
   })
 })

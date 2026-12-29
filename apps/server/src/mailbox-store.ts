@@ -4,8 +4,16 @@ import { dirname } from 'node:path'
 
 export const MAILBOX_MAX_CIPHERTEXT_BYTES = 256 * 1024
 export const MAILBOX_MAX_PER_OWNER = 200
+export const MAILBOX_MAX_BYTES_PER_OWNER = 4 * 1024 * 1024
+export const MAILBOX_MAX_TOTAL_ENVELOPES = 2_000
+export const MAILBOX_MAX_TOTAL_BYTES = 16 * 1024 * 1024
 export const MAILBOX_DEFAULT_TTL_MS = 7 * 24 * 60 * 60_000
 export const MAILBOX_MAX_TTL_MS = 14 * 24 * 60 * 60_000
+
+function base64ByteLength(value: string): number {
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
+  return Math.floor((value.length * 3) / 4) - padding
+}
 
 export interface MailboxEnvelope {
   envelopeId: string
@@ -95,33 +103,46 @@ export class MailboxStore {
     this.persisted = true
   }
 
-  private sweepExpired(now = Date.now()): boolean {
+  private sweepExpired(now = Date.now(), persist = true): boolean {
     if (!this.loaded && this.envelopes.length === 0) return false
     const before = this.envelopes.length
     this.envelopes = this.envelopes.filter(item => item.expiresAt > now && item.pendingNodeIds.length > 0)
     const changed = this.envelopes.length !== before
-    if (changed) this.flush()
+    if (changed && persist) this.flush()
     return changed
   }
 
   put(input: MailboxPutInput, now = Date.now()): { envelopeId: string; expiresAt: number } {
     this.ensureLoaded()
-    this.sweepExpired(now)
+    this.sweepExpired(now, false)
     const ciphertextBytes = Buffer.from(input.ciphertextBase64, 'base64')
-    if (ciphertextBytes.byteLength === 0 || ciphertextBytes.byteLength > MAILBOX_MAX_CIPHERTEXT_BYTES) {
+    if (ciphertextBytes.byteLength === 0) {
+      throw new Error('MAILBOX_CIPHERTEXT_INVALID')
+    }
+    if (ciphertextBytes.byteLength > MAILBOX_MAX_CIPHERTEXT_BYTES) {
       throw new Error('MAILBOX_PAYLOAD_TOO_LARGE')
     }
     const recipients = [...new Set(input.recipientNodeIds.filter(id => typeof id === 'string' && id.trim() !== '' && id !== input.senderNodeId))]
     if (recipients.length === 0) {
       throw new Error('MAILBOX_NO_RECIPIENTS')
     }
-    const ownerItems = this.envelopes.filter(item => item.owner === input.owner)
-    if (ownerItems.length >= MAILBOX_MAX_PER_OWNER) {
-      // Evict oldest envelope for this owner so active syncing does not deadlock.
-      const oldest = [...ownerItems].sort((a, b) => a.createdAt - b.createdAt)[0]
-      if (oldest !== undefined) {
-        this.envelopes = this.envelopes.filter(item => item.envelopeId !== oldest.envelopeId)
-      }
+    const newBytes = ciphertextBytes.byteLength
+    const ownerOthers = this.envelopes
+      .filter(item => item.owner === input.owner)
+      .sort((a, b) => b.createdAt - a.createdAt)
+    const ownerKeepIds = new Set<string>()
+    let ownerBytes = newBytes
+    for (const item of ownerOthers) {
+      const size = base64ByteLength(item.ciphertextBase64)
+      if (ownerKeepIds.size + 1 >= MAILBOX_MAX_PER_OWNER || ownerBytes + size > MAILBOX_MAX_BYTES_PER_OWNER) continue
+      ownerKeepIds.add(item.envelopeId)
+      ownerBytes += size
+    }
+    const kept = this.envelopes.filter(item => item.owner !== input.owner || ownerKeepIds.has(item.envelopeId))
+    let totalBytes = newBytes
+    for (const item of kept) totalBytes += base64ByteLength(item.ciphertextBase64)
+    if (kept.length + 1 > MAILBOX_MAX_TOTAL_ENVELOPES || totalBytes > MAILBOX_MAX_TOTAL_BYTES) {
+      throw new Error('MAILBOX_CAPACITY_EXCEEDED')
     }
     const ttlMs = Math.min(
       MAILBOX_MAX_TTL_MS,
@@ -138,7 +159,7 @@ export class MailboxStore {
       createdAt: now,
       expiresAt: now + ttlMs,
     }
-    this.envelopes.push(envelope)
+    this.envelopes = [...kept, envelope]
     this.flush()
     return { envelopeId: envelope.envelopeId, expiresAt: envelope.expiresAt }
   }

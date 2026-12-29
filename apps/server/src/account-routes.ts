@@ -48,6 +48,7 @@ export interface AccountRouteDeps {
   clearSessionCookie(res: ServerResponse): void
   /** Hash helper shared with the v0 store so scopes match. */
   hash(value: string): string
+  onNodeRevoked?(ownerScope: string, nodeId: string): void
 }
 
 const MAX_BODY = 16 * 1024
@@ -383,6 +384,7 @@ export function createAccountRoutes(deps: AccountRouteDeps) {
       const ctx = requireSession(req)
       const input = z.object({ nodeId: z.string().min(1).max(64) }).strict().parse(await deps.body(req))
       store.revokeNode(input.nodeId, ctx.ownerScope)
+      deps.onNodeRevoked?.(ctx.ownerScope, input.nodeId)
       deps.json(res, 200, { status: 'revoked' })
       return true
     }

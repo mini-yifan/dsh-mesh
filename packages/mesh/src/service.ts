@@ -406,46 +406,55 @@ export class MeshService {
     const scoped = serverScopedDirectory(this.config.stateDir, state.serverUrl)
     const clientDir = join(scoped, 'client')
     const fetcher = createPinnedFetch(state.fingerprint)
-    const authHeaders = async (): Promise<Record<string, string>> => {
-      const idStore = new IdentityStore({ directory: clientDir, role: 'client' })
-      const identity = await idStore.loadOrCreate(this.effectiveNodeName())
+    const contextPromise = (async () => {
+      const identity = await new IdentityStore({ directory: clientDir, role: 'client' }).loadOrCreate(this.effectiveNodeName())
       const store = new ServerCredentialStore(clientDir)
-      const cred = await store.load(state.serverUrl, identity.deviceId)
-      if (!cred?.accessToken) throw new Error('MAILBOX_AUTH_MISSING')
-      return {
-        Authorization: `Bearer ${cred.accessToken}`,
-        'Content-Type': 'application/json',
+      const clientApi = new ClientServerApi(state.serverUrl, store, fetcher)
+      clientApi.bindIdentity(identity)
+      return { identity, store, clientApi }
+    })()
+    const send = async (path: string, method: 'GET' | 'POST', body: unknown): Promise<Response> => {
+      const { identity, store, clientApi } = await contextPromise
+      const tokenBeforeSend = async (): Promise<string> => {
+        const cred = await store.load(clientApi.baseUrl, identity.deviceId)
+        if (!cred?.accessToken) throw new Error('MAILBOX_AUTH_MISSING')
+        if (cred.accessTokenExpiresAt <= Date.now() + 30_000) {
+          return (await clientApi.refreshCredentials(cred.accessToken)).accessToken
+        }
+        return cred.accessToken
       }
+      const doFetch = (accessToken: string): Promise<Response> => fetcher(`${state.serverUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+      })
+      const token = await tokenBeforeSend()
+      const res = await doFetch(token)
+      if (method === 'GET' && res.status === 401) {
+        const next = await clientApi.refreshCredentials(token)
+        return doFetch(next.accessToken)
+      }
+      return res
     }
     return {
       put: async input => {
-        const headers = await authHeaders()
-        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/put`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(input),
-        })
+        const res = await send('/api/v1/memory/mailbox/put', 'POST', input)
         if (!res.ok) throw new Error(`MAILBOX_PUT_${res.status}`)
         return await res.json() as { envelopeId: string; expiresAt: number }
       },
       pull: async () => {
-        const headers = await authHeaders()
-        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/pull`, {
-          method: 'GET',
-          headers,
-        })
-        if (!res.ok) return []
+        const res = await send('/api/v1/memory/mailbox/pull', 'GET', undefined)
+        if (!res.ok) throw new Error(`MAILBOX_PULL_${res.status}`)
         const data = await res.json() as { items?: Array<{ envelopeId: string; senderNodeId: string; ciphertextBase64: string; nonceBase64: string; keyId: string }> }
         return Array.isArray(data.items) ? data.items : []
       },
       ack: async envelopeIds => {
-        const headers = await authHeaders()
-        const res = await fetcher(`${state.serverUrl}/api/v1/memory/mailbox/ack`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ envelopeIds }),
-        })
-        return res.ok ? await res.json() : undefined
+        const res = await send('/api/v1/memory/mailbox/ack', 'POST', { envelopeIds })
+        if (!res.ok) throw new Error(`MAILBOX_ACK_${res.status}`)
+        return await res.json() as unknown
       },
     }
   }

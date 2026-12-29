@@ -523,6 +523,33 @@ describe('account mode: isolation', () => {
     const after = await call('/me', { token: credentials.accessToken })
     expect([401, 403]).toContain(after.status)
   })
+
+  it('cleans pending mailbox envelopes when a node is revoked from the portal', async () => {
+    await start()
+    const owner = await signIn('owner@example.com')
+    await approveDevice(owner.cookie, 61, 'Mailbox Mac A')
+    const macB = await approveDevice(owner.cookie, 62, 'Mailbox Win B')
+    const nodeA = app.store.listNodes().find(n => n.name === 'Mailbox Mac A')!
+    const nodeB = app.store.listNodes().find(n => n.name === 'Mailbox Win B')!
+    const ownerScope = nodeA.owner!
+
+    const put = await call('/memory/mailbox/put', {
+      body: {
+        senderNodeId: nodeB.id,
+        recipientNodeIds: [nodeA.id],
+        ciphertextBase64: Buffer.from('ciphertext').toString('base64'),
+        nonceBase64: Buffer.alloc(12, 1).toString('base64'),
+        keyId: 'k1',
+      },
+      token: macB.credentials.accessToken,
+    })
+    expect(put.status, JSON.stringify(put.data)).toBe(201)
+    expect(app.mailbox.countForOwner(ownerScope)).toBe(1)
+
+    const revoke = await call('/portal/devices/revoke', { body: { nodeId: nodeA.id }, cookie: owner.cookie })
+    expect(revoke.status).toBe(200)
+    expect(app.mailbox.countForOwner(ownerScope)).toBe(0)
+  })
 })
 
 describe('account mode: session lifecycle', () => {

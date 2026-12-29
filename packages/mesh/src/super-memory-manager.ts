@@ -803,28 +803,32 @@ export class SuperMemoryManager {
       }
       // Pull offline mailbox ONLY when opted in.
       if (this.deps.memoryPrefs().offlineMailboxEnabled) {
-        const mailbox = this.deps.mailbox?.()
-        const key = this.syncKey
-        if (mailbox && key) {
-          const envelopes = await mailbox.pull()
-          const ackIds: string[] = []
-          for (const env of envelopes) {
-            try {
-              const decoded = decryptEnvelope<{ ops?: MemoryOpLogEntry[] }>(key, env)
-              if (Array.isArray(decoded.ops)) {
-                mailboxPulled += this.store.applyRemoteOps(decoded.ops).applied
+        try {
+          const mailbox = this.deps.mailbox?.()
+          const key = this.syncKey
+          if (mailbox && key) {
+            const envelopes = await mailbox.pull()
+            const ackIds: string[] = []
+            for (const env of envelopes) {
+              try {
+                const decoded = decryptEnvelope<{ ops?: MemoryOpLogEntry[] }>(key, env)
+                if (Array.isArray(decoded.ops)) {
+                  mailboxPulled += this.store.applyRemoteOps(decoded.ops).applied
+                }
+                ackIds.push(env.envelopeId)
+              } catch {
+                // Keep envelope if key hasn't synced from another peer yet.
               }
-              ackIds.push(env.envelopeId)
-            } catch {
-              // Keep envelope if key hasn't synced from another peer yet.
+            }
+            if (ackIds.length > 0) {
+              await mailbox.ack(ackIds)
+              this.pendingMailboxCount = Math.max(0, this.pendingMailboxCount - ackIds.length)
+              this.lastSyncAt = Date.now()
+              this.deps.onEvent?.({ type: 'memory_updated', payload: { mailboxPulled } })
             }
           }
-          if (ackIds.length > 0) {
-            await mailbox.ack(ackIds)
-            this.pendingMailboxCount = Math.max(0, this.pendingMailboxCount - ackIds.length)
-            this.lastSyncAt = Date.now()
-            this.deps.onEvent?.({ type: 'memory_updated', payload: { mailboxPulled } })
-          }
+        } catch (error) {
+          this.lastError = error instanceof Error ? error.message : 'mailbox_pull_failed'
         }
       }
       return { peersSynced, pulled, pushed, mailboxPulled }

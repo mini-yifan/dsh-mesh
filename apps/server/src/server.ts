@@ -120,8 +120,8 @@ const renameSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict
 const mailboxPutSchema = z.object({
   senderNodeId: z.string().trim().min(1).max(128),
   recipientNodeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(64),
-  ciphertextBase64: z.string().min(1).max(Math.ceil(MAILBOX_MAX_CIPHERTEXT_BYTES / 3) * 4 + 16),
-  nonceBase64: z.string().min(1).max(64),
+  ciphertextBase64: z.string().min(1).max(Math.ceil(MAILBOX_MAX_CIPHERTEXT_BYTES / 3) * 4 + 16).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  nonceBase64: z.string().min(1).max(64).regex(/^[A-Za-z0-9+/]+={0,2}$/).refine(value => Buffer.from(value, 'base64').byteLength === 12),
   keyId: z.string().trim().min(1).max(64),
   ttlMs: z.number().int().min(60_000).max(MAILBOX_MAX_TTL_MS).optional(),
 }).strict()
@@ -343,6 +343,13 @@ export function createRemoteServer(config: Config) {
   function cookie(value: string, age: number): string { return `dsh_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === 'https:' ? '; Secure' : ''}` }
   const profile = () => ({ account: store.account, profile: { displayName: store.account }, isAdmin: false })
   const logger = new Logger('server', config.logLevel ?? 'info')
+  function cleanupMailboxNode(scope: string | undefined, nodeId: string): void {
+    try {
+      mailbox.removeNode(scope ?? hash(store.account), nodeId)
+    } catch (error) {
+      logger.warn('mailbox_node_cleanup_failed', { nodeId, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -461,6 +468,7 @@ export function createRemoteServer(config: Config) {
     setSessionCookie: (res, value, maxAgeSeconds) => { res.setHeader('Set-Cookie', cookie(value, maxAgeSeconds)) },
     clearSessionCookie: res => { res.setHeader('Set-Cookie', cookie('', 0)) },
     hash,
+    onNodeRevoked: (scope, nodeId) => cleanupMailboxNode(scope, nodeId),
   } satisfies AccountRouteDeps)
   async function route(req: IncomingMessage, res: ServerResponse) {
     const requestUrl = new URL(req.url ?? '/', url)
@@ -525,7 +533,7 @@ export function createRemoteServer(config: Config) {
       const account = accountAuth(req), scope = ownerScope(account)
       const revokedNodeId = nodeRevokeMatch[1]!
       store.revokeNode(revokedNodeId, scope)
-      mailbox.removeNode(scope ?? hash(store.account), revokedNodeId)
+      cleanupMailboxNode(scope, revokedNodeId)
       json(res, 200, { status: 'revoked' }); return
     }
     if (method === 'POST' && path === '/api/v1/devices/register-with-code') {
@@ -568,9 +576,7 @@ export function createRemoteServer(config: Config) {
       json(res, 200, store.refresh(data.deviceId, data.refreshToken)); return
     }
     if (method === 'DELETE' && path === '/api/v1/devices/self') {
-      const source = deviceAuth(req)
-      if (source.nodeId) mailbox.removeNode(source.owner ?? hash(store.account), source.nodeId)
-      store.revoke(source.descriptor.deviceId); json(res, 200, { status: 'revoked' }); return
+      store.revoke(deviceAuth(req).descriptor.deviceId); json(res, 200, { status: 'revoked' }); return
     }
     if (method === 'GET' && path === '/api/v1/nodes/self') {
       const source = deviceAuth(req)
@@ -580,7 +586,7 @@ export function createRemoteServer(config: Config) {
       const source = deviceAuth(req)
       const node = store.nodeForDevice(source.descriptor.deviceId, source.owner)
       store.revokeNode(node.id, source.owner)
-      mailbox.removeNode(source.owner ?? hash(store.account), node.id)
+      cleanupMailboxNode(source.owner, node.id)
       json(res, 200, { status: 'revoked' }); return
     }
     if (method === 'POST' && path === '/api/v1/memory/mailbox/put') {
@@ -605,7 +611,8 @@ export function createRemoteServer(config: Config) {
         json(res, 201, result); return
       } catch (error) {
         const code = error instanceof Error ? error.message : 'MAILBOX_ERROR'
-        throw new ApiError(code, code === 'MAILBOX_PAYLOAD_TOO_LARGE' ? 413 : 400)
+        const status = code === 'MAILBOX_PAYLOAD_TOO_LARGE' ? 413 : code === 'MAILBOX_CAPACITY_EXCEEDED' ? 429 : 400
+        throw new ApiError(code, status)
       }
     }
     if (method === 'GET' && path === '/api/v1/memory/mailbox/pull') {
