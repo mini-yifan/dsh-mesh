@@ -33,6 +33,7 @@ export interface PeerEntry {
   nextRetryAt?: number
   lastCapProbeAt?: number
   capProbing?: boolean
+  upgradeAbort?: AbortController
 }
 
 const RETRY_BACKOFF_MS = [4_000, 8_000, 16_000, 32_000, 60_000]
@@ -78,6 +79,8 @@ export class MeshPeers {
     if (this.timer !== undefined) clearInterval(this.timer)
     for (const entry of this.entries.values()) {
       if (entry.retryTimer !== undefined) clearTimeout(entry.retryTimer)
+      entry.upgradeAbort?.abort()
+      entry.upgradeAbort = undefined
       await entry.remote?.client.close().catch(() => undefined)
     }
     this.entries.clear()
@@ -92,10 +95,15 @@ export class MeshPeers {
   }
 
   nodes(): MeshNode[] {
-    return [...this.entries.values()].map(entry => ({
-      ...entry.node,
-      online: entry.status === 'online',
-    }))
+    return [...this.entries.values()].map(entry => {
+      const online = entry.status === 'online'
+      const transport = online ? entry.remote?.client.getStats().mode : undefined
+      return {
+        ...entry.node,
+        online,
+        ...(transport === undefined ? {} : { transport }),
+      }
+    })
   }
 
   peer(nodeId: string): PeerEntry | undefined {
@@ -155,6 +163,8 @@ export class MeshPeers {
     for (const [nodeId, entry] of this.entries) {
       if (seen.has(nodeId)) continue
       if (entry.retryTimer !== undefined) clearTimeout(entry.retryTimer)
+      entry.upgradeAbort?.abort()
+      entry.upgradeAbort = undefined
       void entry.remote?.client.close().catch(() => undefined)
       this.entries.delete(nodeId)
     }
@@ -189,9 +199,15 @@ export class MeshPeers {
       identities: this.identities,
     })
     entry.connection = connection
+    entry.upgradeAbort?.abort()
+    const upgradeAbort = new AbortController()
+    entry.upgradeAbort = upgradeAbort
     try {
-      const remote = await connection.connect(entry.node.hostDeviceId)
+      const remote = await connection.connect(entry.node.hostDeviceId, undefined, {
+        preferRelayFirst: !this.config.forceRelay,
+      })
       if (this.closed) {
+        upgradeAbort.abort()
         await remote.client.close().catch(() => undefined)
         return
       }
@@ -200,19 +216,29 @@ export class MeshPeers {
       entry.status = 'online'
       entry.retryAttempt = 0
       entry.nextRetryAt = undefined
-      entry.node = { ...entry.node, online: true }
+      const transport = remote.client.getStats().mode
+      entry.node = { ...entry.node, online: true, transport }
       this.onPeerOnline?.(entry.node.nodeId)
       void this.probeCapabilities(entry, remote.client)
       remote.client.onClose(() => {
         if (entry.remote !== remote || this.closed) return
+        entry.upgradeAbort?.abort()
+        entry.upgradeAbort = undefined
         entry.status = 'offline'
         entry.remote = undefined
         entry.gateway = undefined
-        entry.node = { ...entry.node, online: false, capabilities: undefined, supportsDrop: false }
+        entry.node = { ...entry.node, online: false, transport: undefined, capabilities: undefined, supportsDrop: false }
         this.scheduleReconnect(entry)
       })
-      this.logger.info('mesh peer connected', { nodeId: entry.node.nodeId, deviceId: entry.node.hostDeviceId })
+      this.logger.info('mesh peer connected', { nodeId: entry.node.nodeId, deviceId: entry.node.hostDeviceId, transport })
+      if (!this.config.forceRelay && transport === 'Relay') {
+        void connection.connectDirectOnly(entry.node.hostDeviceId, upgradeAbort.signal).then(upgraded => {
+          if (upgraded !== undefined) this.applyDirectUpgrade(entry, remote, upgraded)
+        }).catch(() => undefined)
+      }
     } catch (error) {
+      upgradeAbort.abort()
+      if (entry.upgradeAbort === upgradeAbort) entry.upgradeAbort = undefined
       entry.status = 'offline'
       entry.error = error instanceof Error ? error.message : 'connection failed'
       // Classify instead of logging a bare message: "the Server says the Host is
@@ -226,6 +252,40 @@ export class MeshPeers {
       })
       this.scheduleReconnect(entry)
     }
+  }
+
+  /** Atomically promote an online Relay peer to a newly established LAN/P2P direct channel. */
+  private applyDirectUpgrade(
+    entry: PeerEntry,
+    previous: Awaited<ReturnType<ClientConnection['connect']>>,
+    upgraded: Awaited<ReturnType<ClientConnection['connect']>>,
+  ): void {
+    if (this.closed || entry.status !== 'online' || entry.remote !== previous) {
+      void upgraded.client.close().catch(() => undefined)
+      return
+    }
+    const transport = upgraded.client.getStats().mode
+    entry.remote = upgraded
+    entry.gateway = new RemoteTypertGateway(upgraded.client)
+    entry.node = { ...entry.node, transport }
+    upgraded.client.onClose(() => {
+      if (entry.remote !== upgraded || this.closed) return
+      entry.upgradeAbort?.abort()
+      entry.upgradeAbort = undefined
+      entry.status = 'offline'
+      entry.remote = undefined
+      entry.gateway = undefined
+      entry.node = { ...entry.node, online: false, transport: undefined, capabilities: undefined, supportsDrop: false }
+      this.scheduleReconnect(entry)
+    })
+    // Allow any in-flight RPCs on the old relay tunnel a brief drain window before closing it.
+    const drain = setTimeout(() => { void previous.client.close().catch(() => undefined) }, 2_000)
+    drain.unref?.()
+    this.logger.info('mesh peer upgraded to direct transport', {
+      nodeId: entry.node.nodeId,
+      deviceId: entry.node.hostDeviceId,
+      transport,
+    })
   }
 
   /** Non-blockingly re-probe capabilities for online peers whose probe is older than `minIntervalMs`. */

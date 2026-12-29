@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { homedir, hostname } from 'node:os'
+import { homedir, hostname, networkInterfaces } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
 import {
   ClientServerApi,
@@ -177,6 +177,9 @@ export class MeshService {
   /** Ring buffer of recent inbound Orb Drop batches for OS notification polling. */
   private readonly dropEvents: DropReceivedEvent[] = []
   private dropEventSeq = 0
+  private readonly remoteInputInFlight = new Set<string>()
+  private readonly pendingRemoteMotion = new Map<string, PendingRemoteMotion>()
+  private cachedLocalIp?: { value: string | undefined; checkedAt: number }
 
   constructor(
     private readonly config: ResolvedMeshConfig,
@@ -491,6 +494,8 @@ export class MeshService {
     this.taskIdleChecks.clear()
     await this.peers?.close()
     this.peers = undefined
+    this.remoteInputInFlight.clear()
+    this.pendingRemoteMotion.clear()
     this.superMemory.close()
     await this.host?.stop().catch(() => undefined)
   }
@@ -825,8 +830,40 @@ export class MeshService {
 
   nodes(): MeshNode[] {
     this.peers?.refreshOnlineCapabilities(5_000)
-    const self = { ...this.localNode, online: true, self: true, supportsDrop: this.dropEnabled() }
+    const localIp = this.detectLocalIp()
+    const self: MeshNode = {
+      ...this.localNode,
+      online: true,
+      self: true,
+      supportsDrop: this.dropEnabled(),
+      ...(localIp === undefined ? {} : { localIp }),
+    }
     return [self, ...(this.peers?.nodes() ?? [])]
+  }
+
+  private detectLocalIp(): string | undefined {
+    const now = Date.now()
+    if (this.cachedLocalIp !== undefined && now - this.cachedLocalIp.checkedAt < 30_000) {
+      return this.cachedLocalIp.value
+    }
+    let found: string | undefined
+    try {
+      const ifaces = networkInterfaces()
+      for (const entries of Object.values(ifaces)) {
+        if (!entries) continue
+        for (const entry of entries) {
+          if (entry.family === 'IPv4' && !entry.internal && entry.address) {
+            found = entry.address
+            break
+          }
+        }
+        if (found !== undefined) break
+      }
+    } catch {
+      found = undefined
+    }
+    this.cachedLocalIp = { value: found, checkedAt: now }
+    return found
   }
 
   /**
@@ -993,35 +1030,116 @@ export class MeshService {
     }
     const peer = this.peers?.peer(nodeId)
     if (peer === undefined || peer.status !== 'online') {
+      this.pendingRemoteMotion.delete(nodeId)
       throw new MeshError('peer_offline', 'The target device is offline.', 503)
     }
     const client = peer.remote?.client
     if (client === undefined) {
+      this.pendingRemoteMotion.delete(nodeId)
       throw new MeshError('peer_offline', 'The target device has no active secure connection.', 503)
     }
     const transport = this.transportModeFor(nodeId) ?? 'Relay'
+    const incoming = parsed.data.events
+    if (isContinuousMotionOnly(incoming) && this.remoteInputInFlight.has(nodeId)) {
+      this.accumulateRemoteMotion(nodeId, incoming)
+      return { ok: true, applied: incoming.length, transport }
+    }
+    const batch = this.prependPendingRemoteMotion(nodeId, incoming)
     const rpc = client.rpc.bind(client) as (
       method: string,
       params: unknown,
       signal?: AbortSignal,
       options?: { timeoutMs?: number },
     ) => Promise<unknown>
+    this.remoteInputInFlight.add(nodeId)
     try {
       const result = await rpc(
         REMOTE_INPUT_SEND_METHOD,
-        { events: parsed.data.events },
+        { events: batch },
         undefined,
         { timeoutMs: 4000 },
       ) as Partial<RemoteInputSendResult> | null
       return {
         ok: true,
-        applied: typeof result?.applied === 'number' ? result.applied : parsed.data.events.length,
+        applied: typeof result?.applied === 'number' ? result.applied : batch.length,
         ...(typeof result?.warning === 'string' ? { warning: result.warning } : {}),
         transport,
       }
     } catch (error) {
       throw mapRemoteInputRpcError(error)
+    } finally {
+      this.flushQueuedRemoteMotion(nodeId)
     }
+  }
+
+  private accumulateRemoteMotion(nodeId: string, events: readonly RemoteInputEvent[]): void {
+    const existing = this.pendingRemoteMotion.get(nodeId) ?? {
+      dx: 0, dy: 0, scrollX: 0, scrollY: 0, hasMove: false, hasScroll: false,
+    }
+    for (const event of events) {
+      if (event.type === 'move') {
+        existing.dx = clampMotion(existing.dx + event.dx, 4000)
+        existing.dy = clampMotion(existing.dy + event.dy, 4000)
+        existing.hasMove = true
+      } else if (event.type === 'scroll') {
+        existing.scrollX = clampMotion(existing.scrollX + event.dx, 2000)
+        existing.scrollY = clampMotion(existing.scrollY + event.dy, 2000)
+        existing.hasScroll = true
+      }
+    }
+    if (existing.hasMove || existing.hasScroll) {
+      this.pendingRemoteMotion.set(nodeId, existing)
+    }
+  }
+
+  private drainPendingRemoteMotion(nodeId: string): RemoteInputEvent[] {
+    const pending = this.pendingRemoteMotion.get(nodeId)
+    if (pending === undefined) return []
+    this.pendingRemoteMotion.delete(nodeId)
+    const drained: RemoteInputEvent[] = []
+    if (pending.hasMove && (pending.dx !== 0 || pending.dy !== 0)) {
+      drained.push({ type: 'move', dx: pending.dx, dy: pending.dy })
+    }
+    if (pending.hasScroll && (pending.scrollX !== 0 || pending.scrollY !== 0)) {
+      drained.push({ type: 'scroll', dx: pending.scrollX, dy: pending.scrollY })
+    }
+    return drained
+  }
+
+  private prependPendingRemoteMotion(nodeId: string, events: readonly RemoteInputEvent[]): RemoteInputEvent[] {
+    if (events.length > 62) return [...events]
+    const drained = this.drainPendingRemoteMotion(nodeId)
+    if (drained.length === 0) return [...events]
+    return [...drained, ...events]
+  }
+
+  private flushQueuedRemoteMotion(nodeId: string): void {
+    const next = this.drainPendingRemoteMotion(nodeId)
+    if (next.length === 0) {
+      this.remoteInputInFlight.delete(nodeId)
+      return
+    }
+    const peer = this.peers?.peer(nodeId)
+    const client = peer?.status === 'online' ? peer.remote?.client : undefined
+    if (client === undefined) {
+      this.pendingRemoteMotion.delete(nodeId)
+      this.remoteInputInFlight.delete(nodeId)
+      return
+    }
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number },
+    ) => Promise<unknown>
+    void rpc(
+      REMOTE_INPUT_SEND_METHOD,
+      { events: next },
+      undefined,
+      { timeoutMs: 4000 },
+    ).catch(() => undefined).finally(() => {
+      this.flushQueuedRemoteMotion(nodeId)
+    })
   }
 
   /** Best-effort capability check used to opt into fast parallel binary FS paths. */
@@ -2215,4 +2333,22 @@ export function validateReceiveDir(
     }
   }
   return { ok: true, path: resolved }
+}
+
+interface PendingRemoteMotion {
+  dx: number
+  dy: number
+  scrollX: number
+  scrollY: number
+  hasMove: boolean
+  hasScroll: boolean
+}
+
+function isContinuousMotionOnly(events: readonly RemoteInputEvent[]): boolean {
+  return events.length > 0 && events.every(event => event.type === 'move' || event.type === 'scroll')
+}
+
+function clampMotion(value: number, limit: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(-limit, Math.min(limit, value))
 }

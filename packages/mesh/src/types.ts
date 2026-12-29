@@ -12,6 +12,10 @@ export interface MeshNode {
   appVersion?: string
   capabilities?: string[]
   supportsDrop?: boolean
+  /** Active data-plane transport path (`LAN`, `P2P`, `TURN`, `Relay`, `Disconnected`). */
+  transport?: 'LAN' | 'P2P' | 'TURN' | 'Relay' | 'Disconnected'
+  /** Optional non-loopback IPv4 hint for the local node. */
+  localIp?: string
   self?: boolean
 }
 
