@@ -12,10 +12,12 @@ export const REMOTE_INPUT_CAPABILITY = 'mesh.input.v1' as const
 export const REMOTE_INPUT_STATUS_METHOD = 'mesh.input.status' as const
 export const REMOTE_INPUT_SEND_METHOD = 'mesh.input.send' as const
 export const REMOTE_INPUT_APPS_METHOD = 'mesh.input.apps' as const
+export const REMOTE_INPUT_ORB_AVATAR_METHOD = 'mesh.input.orbAvatar' as const
 export const REMOTE_INPUT_METHODS = [
   REMOTE_INPUT_STATUS_METHOD,
   REMOTE_INPUT_SEND_METHOD,
   REMOTE_INPUT_APPS_METHOD,
+  REMOTE_INPUT_ORB_AVATAR_METHOD,
 ] as const
 
 export type RemoteInputMethod = typeof REMOTE_INPUT_METHODS[number]
@@ -89,6 +91,14 @@ export const remoteInputAppsParams = z.object({
 
 export type RemoteInputAppsParams = z.infer<typeof remoteInputAppsParams>
 
+export const remoteInputOrbAvatarParams = z.object({}).strict()
+
+export interface RemoteOrbAvatarResult {
+  version: string
+  mime: string
+  dataBase64: string
+}
+
 export interface RemoteDesktopApp {
   id: string
   name: string
@@ -108,6 +118,7 @@ export interface RemoteInputStatusResult {
   platform: string
   accessibilityGranted: boolean
   reason?: string
+  orbAvatarVersion?: string
 }
 
 export interface RemoteInputSendResult {
@@ -120,5 +131,6 @@ export interface RemoteInputHandler {
   status(): Promise<RemoteInputStatusResult> | RemoteInputStatusResult
   apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult>
   listApps?(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> | RemoteDesktopAppsResult
+  orbAvatar?(): Promise<RemoteOrbAvatarResult | null> | RemoteOrbAvatarResult | null
   releaseAll(): Promise<void> | void
 }

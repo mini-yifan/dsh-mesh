@@ -318,6 +318,11 @@ export function registerMeshRoutes(
           json(res, 200, await service.listRemoteApps(decodeURIComponent(remoteInputApps[1]!), { includeAll }))
           return
         }
+        const remoteInputOrbAvatar = /^\/remote-input\/([^/]+)\/orb-avatar$/.exec(path)
+        if (method === 'GET' && remoteInputOrbAvatar !== null) {
+          json(res, 200, await service.remoteOrbAvatar(decodeURIComponent(remoteInputOrbAvatar[1]!)))
+          return
+        }
         const remoteInputSend = /^\/remote-input\/([^/]+)$/.exec(path)
         if (method === 'POST' && remoteInputSend !== null) {
           const input = record(await body(req))

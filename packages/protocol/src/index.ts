@@ -214,6 +214,7 @@ export const rpcMethods = [
   'mesh.input.status',
   'mesh.input.send',
   'mesh.input.apps',
+  'mesh.input.orbAvatar',
 ] as const
 
 export const remoteEvents = [

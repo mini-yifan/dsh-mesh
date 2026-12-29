@@ -42,6 +42,7 @@ describe('/.dsh-mesh/v1/remote-input routes', () => {
       supported: true,
       platform: 'darwin',
       accessibilityGranted: true,
+      orbAvatarVersion: 'preset:heart:1234',
       transport: 'P2P',
     }))
     const call = setup({ remoteInputStatus } as never)
@@ -51,6 +52,7 @@ describe('/.dsh-mesh/v1/remote-input routes', () => {
       supported: true,
       platform: 'darwin',
       accessibilityGranted: true,
+      orbAvatarVersion: 'preset:heart:1234',
       transport: 'P2P',
     })
     expect(remoteInputStatus).toHaveBeenCalledWith('mac mini')
@@ -109,5 +111,25 @@ describe('/.dsh-mesh/v1/remote-input routes', () => {
     expect(all.status).toBe(200)
     expect(listRemoteApps).toHaveBeenCalledWith('mac-1', { includeAll: true })
     expect(all.body.apps).toHaveLength(2)
+  })
+
+  it('returns the desktop orb avatar snapshot', async () => {
+    const remoteOrbAvatar = vi.fn(async () => ({
+      version: 'preset:heart:1234',
+      mime: 'image/png',
+      dataBase64: 'iVBORw0KGgo=',
+      transport: 'Relay',
+    }))
+    const call = setup({ remoteOrbAvatar } as never)
+
+    const result = await call('GET', '/.dsh-mesh/v1/remote-input/mac%20mini/orb-avatar')
+    expect(result.status).toBe(200)
+    expect(remoteOrbAvatar).toHaveBeenCalledWith('mac mini')
+    expect(result.body).toEqual({
+      version: 'preset:heart:1234',
+      mime: 'image/png',
+      dataBase64: 'iVBORw0KGgo=',
+      transport: 'Relay',
+    })
   })
 })

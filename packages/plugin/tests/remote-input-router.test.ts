@@ -32,6 +32,12 @@ describe('RpcRouter remote input', () => {
       type: 'rpc.error',
       payload: { code: 'FEATURE_NOT_SUPPORTED' },
     })
+
+    const avatar = await router.handle(createRpcRequest('mesh.input.orbAvatar', {}))
+    expect(avatar).toMatchObject({
+      type: 'rpc.error',
+      payload: { code: 'FEATURE_NOT_SUPPORTED' },
+    })
   })
 
   it('forwards status and batched input events to the dynamic handler', async () => {
@@ -42,7 +48,12 @@ describe('RpcRouter remote input', () => {
       error: vi.fn(),
     } as unknown as SafeLogger
     const handler: RemoteInputHandler = {
-      status: vi.fn(() => ({ supported: true, platform: 'darwin', accessibilityGranted: true })),
+      status: vi.fn(() => ({
+        supported: true,
+        platform: 'darwin',
+        accessibilityGranted: true,
+        orbAvatarVersion: 'preset:heart:1767225600000',
+      })),
       apply: vi.fn(async (events) => ({ ok: true as const, applied: events.length })),
       listApps: vi.fn(async (opts) => ({
         platform: 'darwin',
@@ -54,6 +65,11 @@ describe('RpcRouter remote input', () => {
           : [
               { id: 'deepseek-harness', name: 'DeepSeek Harness', target: '/Applications/DeepSeek Harness.app', isAi: true, isDefault: true },
             ],
+      })),
+      orbAvatar: vi.fn(async () => ({
+        version: 'preset:heart:1767225600000',
+        mime: 'image/png',
+        dataBase64: 'iVBORw0KGgo=',
       })),
       releaseAll: vi.fn(),
     }
@@ -80,7 +96,12 @@ describe('RpcRouter remote input', () => {
     expect(status).toMatchObject({
       type: 'rpc.response',
       payload: {
-        result: { supported: true, platform: 'darwin', accessibilityGranted: true },
+        result: {
+          supported: true,
+          platform: 'darwin',
+          accessibilityGranted: true,
+          orbAvatarVersion: 'preset:heart:1767225600000',
+        },
       },
     })
 
@@ -115,10 +136,60 @@ describe('RpcRouter remote input', () => {
     expect(handler.listApps).toHaveBeenLastCalledWith({ includeAll: true })
     expect((allApps as { payload: { result: { apps: unknown[] } } }).payload.result.apps).toHaveLength(2)
 
-    // High-frequency input events log at debug level only (status + apps log at info).
+    const avatar = await router.handle(createRpcRequest('mesh.input.orbAvatar', {}))
+    expect(avatar).toMatchObject({
+      type: 'rpc.response',
+      payload: {
+        result: {
+          version: 'preset:heart:1767225600000',
+          mime: 'image/png',
+          dataBase64: 'iVBORw0KGgo=',
+        },
+      },
+    })
+
+    // High-frequency input events log at debug level only (status + apps + avatar log at info).
     expect(logger.info).toHaveBeenCalledWith('host rpc ok', expect.objectContaining({ method: 'mesh.input.status' }))
     expect(logger.info).toHaveBeenCalledWith('host rpc ok', expect.objectContaining({ method: 'mesh.input.apps' }))
+    expect(logger.info).toHaveBeenCalledWith('host rpc ok', expect.objectContaining({ method: 'mesh.input.orbAvatar' }))
     expect(logger.debug).toHaveBeenCalledOnce()
+  })
+
+  it('returns empty fields when orbAvatar returns null and rejects when omitted', async () => {
+    const nullHandler: RemoteInputHandler = {
+      status: () => ({ supported: true, platform: 'darwin', accessibilityGranted: true }),
+      apply: async () => ({ ok: true as const, applied: 0 }),
+      orbAvatar: async () => null,
+      releaseAll: vi.fn(),
+    }
+    const routerWithNull = new RpcRouter(
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined,
+      () => nullHandler,
+    )
+    const emptyAvatar = await routerWithNull.handle(createRpcRequest('mesh.input.orbAvatar', {}))
+    expect(emptyAvatar).toMatchObject({
+      type: 'rpc.response',
+      payload: { result: { version: '', mime: '', dataBase64: '' } },
+    })
+
+    const omitHandler: RemoteInputHandler = {
+      status: () => ({ supported: true, platform: 'darwin', accessibilityGranted: true }),
+      apply: async () => ({ ok: true as const, applied: 0 }),
+      releaseAll: vi.fn(),
+    }
+    const routerWithoutAvatar = new RpcRouter(
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined,
+      () => omitHandler,
+    )
+    const unsupported = await routerWithoutAvatar.handle(createRpcRequest('mesh.input.orbAvatar', {}))
+    expect(unsupported).toMatchObject({
+      type: 'rpc.error',
+      payload: { code: 'FEATURE_NOT_SUPPORTED' },
+    })
   })
 
   it('validates event bounds and rejects malformed payloads', async () => {

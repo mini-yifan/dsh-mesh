@@ -18,12 +18,12 @@ import type { ResolvedMeshConfig } from './config.js'
 import { MeshAuditLog, type MeshAuditEntry, type MeshAuditInput, type MeshAuditQuery } from './audit-log.js'
 import {
   DIRECT_EXEC_CAPABILITY, DIRECT_FS_CAPABILITY, EXEC_METHOD,
-  REMOTE_INPUT_APPS_METHOD, REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
+  REMOTE_INPUT_APPS_METHOD, REMOTE_INPUT_ORB_AVATAR_METHOD, REMOTE_INPUT_SEND_METHOD, REMOTE_INPUT_STATUS_METHOD,
   remoteInputSendParams,
   RemoteFsBridge, RemoteExecBridge, BackupHostBridge,
   type FsMethod, type BackupHostConfig, type DropReceivedEvent,
   type RemoteDesktopApp, type RemoteDesktopAppsResult,
-  type RemoteInputEvent, type RemoteInputSendResult, type RemoteInputStatusResult,
+  type RemoteInputEvent, type RemoteInputSendResult, type RemoteInputStatusResult, type RemoteOrbAvatarResult,
 } from 'ds-harness-remote/internal'
 import { DropClient, inspectDropPaths, type DropInspectResult, type DropJobRecord, type DropStartResult } from './drop-client.js'
 import { SuperMemoryManager, type MailboxTransport } from './super-memory-manager.js'
@@ -881,6 +881,9 @@ export class MeshService {
         platform: typeof result?.platform === 'string' && result.platform !== '' ? result.platform : peer.node.platform,
         accessibilityGranted: result?.accessibilityGranted === true,
         ...(typeof result?.reason === 'string' ? { reason: result.reason } : {}),
+        ...(typeof result?.orbAvatarVersion === 'string' && result.orbAvatarVersion !== ''
+          ? { orbAvatarVersion: result.orbAvatarVersion }
+          : {}),
         transport,
       }
     } catch (error) {
@@ -894,6 +897,41 @@ export class MeshService {
           transport,
         }
       }
+      throw mapRemoteInputRpcError(error)
+    }
+  }
+
+  /** Fetch a static thumbnail snapshot of the paired desktop's current floating orb avatar. */
+  async remoteOrbAvatar(nodeId: string): Promise<RemoteOrbAvatarResult & { transport: string }> {
+    const peer = this.peers?.peer(nodeId)
+    if (peer === undefined || peer.status !== 'online') {
+      throw new MeshError('peer_offline', 'The target device is offline.', 503)
+    }
+    const client = peer.remote?.client
+    if (client === undefined) {
+      throw new MeshError('peer_offline', 'The target device has no active secure connection.', 503)
+    }
+    const transport = this.transportModeFor(nodeId) ?? 'Relay'
+    const rpc = client.rpc.bind(client) as (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal,
+      options?: { timeoutMs?: number },
+    ) => Promise<unknown>
+    try {
+      const result = await rpc(
+        REMOTE_INPUT_ORB_AVATAR_METHOD,
+        {},
+        undefined,
+        { timeoutMs: 10_000 },
+      ) as Partial<RemoteOrbAvatarResult> | null
+      return {
+        version: typeof result?.version === 'string' ? result.version : '',
+        mime: typeof result?.mime === 'string' ? result.mime : '',
+        dataBase64: typeof result?.dataBase64 === 'string' ? result.dataBase64 : '',
+        transport,
+      }
+    } catch (error) {
       throw mapRemoteInputRpcError(error)
     }
   }

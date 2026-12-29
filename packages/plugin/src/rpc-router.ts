@@ -33,9 +33,11 @@ import {
   REMOTE_INPUT_APPS_METHOD,
   REMOTE_INPUT_CAPABILITY,
   REMOTE_INPUT_METHODS,
+  REMOTE_INPUT_ORB_AVATAR_METHOD,
   REMOTE_INPUT_SEND_METHOD,
   REMOTE_INPUT_STATUS_METHOD,
   remoteInputAppsParams,
+  remoteInputOrbAvatarParams,
   remoteInputSendParams,
   remoteInputStatusParams,
   type RemoteInputHandler,
@@ -350,6 +352,9 @@ export class RpcRouter {
       case REMOTE_INPUT_APPS_METHOD: {
         return this.invokeRemoteInputApps(params)
       }
+      case REMOTE_INPUT_ORB_AVATAR_METHOD: {
+        return this.invokeRemoteInputOrbAvatar(params)
+      }
       default: throw new RpcError('METHOD_NOT_FOUND', 'The requested method does not exist.')
     }
   }
@@ -389,6 +394,31 @@ export class RpcRouter {
         ? error.code
         : undefined
       const message = error instanceof Error ? error.message : 'Remote app discovery failed.'
+      if (code === 'PERMISSION_DENIED' || code === 'FEATURE_NOT_SUPPORTED' || code === 'INVALID_MESSAGE') {
+        throw new RpcError(code, message)
+      }
+      throw error
+    }
+  }
+
+  private async invokeRemoteInputOrbAvatar(params: unknown): Promise<unknown> {
+    remoteInputOrbAvatarParams.parse(params ?? {})
+    const handler = this.remoteInput?.()
+    if (handler === undefined || typeof handler.orbAvatar !== 'function') {
+      throw new RpcError('FEATURE_NOT_SUPPORTED', 'Remote orb avatar is unavailable on this Host.')
+    }
+    try {
+      const result = await handler.orbAvatar()
+      if (result === null || result === undefined) {
+        return { version: '', mime: '', dataBase64: '' }
+      }
+      return result
+    } catch (error: unknown) {
+      if (error instanceof RpcError) throw error
+      const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : undefined
+      const message = error instanceof Error ? error.message : 'Remote orb avatar failed.'
       if (code === 'PERMISSION_DENIED' || code === 'FEATURE_NOT_SUPPORTED' || code === 'INVALID_MESSAGE') {
         throw new RpcError(code, message)
       }
