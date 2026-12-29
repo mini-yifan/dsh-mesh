@@ -3,7 +3,7 @@ import { ControlLease } from '../src/control-lease.js'
 
 const requests: Array<{ connectionId: string; requestId: string; ticket: string }> = []
 function setup() {
-  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval'] })
+  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
   requests.length = 0
   const expired = vi.fn()
   const lease = new ControlLease('connection', 'initial', p => { requests.push(p) }, expired)
@@ -53,7 +53,7 @@ describe('connection authorization lease', () => {
   })
 
   it('rate-limits failed attempts while a forced recovery confirmation can retry immediately', () => {
-    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
     const request = vi.fn(() => { throw new Error('control unavailable') })
     const lease = new ControlLease('connection', 'ticket', request, vi.fn())
     lease.start()

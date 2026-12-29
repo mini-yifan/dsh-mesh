@@ -29,18 +29,14 @@ export interface PeerEntry {
    */
   serverOnline?: boolean
   retryTimer?: ReturnType<typeof setTimeout>
+  retryAttempt?: number
+  nextRetryAt?: number
   lastCapProbeAt?: number
   capProbing?: boolean
 }
 
-const RECONNECT_DELAY_MS = 15_000
-/**
- * Retry cadence while the Server says the target is online but our socket is
- * not up. The 15s default exists to avoid hammering a Host that is genuinely
- * down; it is the wrong delay when the peer is reachable and we simply lost the
- * race to (re)establish the tunnel.
- */
-const OFFLINE_RETRY_MS = 4_000
+const RETRY_BACKOFF_MS = [4_000, 8_000, 16_000, 32_000, 60_000]
+const CAP_PROBE_TTL_MS = 5 * 60_000
 const PRESENCE_POLL_MS = 10_000
 
 /**
@@ -130,10 +126,28 @@ export class MeshPeers {
         // offline: the client would only fail one RTT later and add retry load.
         if (device.online !== false) void this.connect(entry)
       } else {
+        const wasOffline = existing.serverOnline === false
         existing.node = { ...existing.node, ...node, online: existing.status === 'online' }
         existing.serverOnline = device.online
-        if (device.online === true && existing.status === 'offline') void this.connect(existing)
-        else if (existing.status === 'online' && existing.remote?.client !== undefined && Date.now() - (existing.lastCapProbeAt ?? 0) > 15_000) {
+        if (device.online === false) {
+          // Server explicitly reports peer offline: stop retrying until it comes back.
+          if (existing.retryTimer !== undefined) {
+            clearTimeout(existing.retryTimer)
+            existing.retryTimer = undefined
+          }
+          existing.nextRetryAt = undefined
+          existing.retryAttempt = 0
+        } else if (device.online === true && existing.status === 'offline') {
+          if (wasOffline) {
+            // Peer just transitioned offline -> online: probe immediately.
+            existing.nextRetryAt = undefined
+            existing.retryAttempt = 0
+          }
+          const due = existing.nextRetryAt ?? 0
+          if (Date.now() >= due && existing.retryTimer === undefined) {
+            void this.connect(existing)
+          }
+        } else if (existing.status === 'online' && existing.remote?.client !== undefined && Date.now() - (existing.lastCapProbeAt ?? 0) > CAP_PROBE_TTL_MS) {
           void this.probeCapabilities(existing, existing.remote.client)
         }
       }
@@ -184,6 +198,8 @@ export class MeshPeers {
       entry.remote = remote
       entry.gateway = new RemoteTypertGateway(remote.client)
       entry.status = 'online'
+      entry.retryAttempt = 0
+      entry.nextRetryAt = undefined
       entry.node = { ...entry.node, online: true }
       this.onPeerOnline?.(entry.node.nodeId)
       void this.probeCapabilities(entry, remote.client)
@@ -256,12 +272,21 @@ export class MeshPeers {
 
   private scheduleReconnect(entry: PeerEntry): void {
     if (this.closed || entry.retryTimer !== undefined) return
-    // A peer the Server still reports as online gets the short cadence: the
-    // failure is our tunnel, not the peer. A genuinely offline peer keeps the
-    // slow cadence so a powered-down machine is not polled every few seconds.
-    const delayMs = entry.serverOnline === true ? OFFLINE_RETRY_MS : RECONNECT_DELAY_MS
+    // Do not spin reconnect timers while the Server explicitly says the peer is offline.
+    if (entry.serverOnline === false) {
+      entry.nextRetryAt = undefined
+      entry.retryAttempt = 0
+      return
+    }
+    const attempt = entry.retryAttempt ?? 0
+    const baseMs = RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]
+    const jitter = 0.8 + Math.random() * 0.4
+    const delayMs = Math.round(baseMs * jitter)
+    entry.retryAttempt = attempt + 1
+    entry.nextRetryAt = Date.now() + delayMs
     entry.retryTimer = setTimeout(() => {
       entry.retryTimer = undefined
+      entry.nextRetryAt = undefined
       void this.connect(entry)
     }, delayMs)
     entry.retryTimer.unref?.()
