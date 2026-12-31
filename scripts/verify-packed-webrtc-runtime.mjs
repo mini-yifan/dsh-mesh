@@ -20,7 +20,10 @@ const hooks = registerHooks({
   load(url, context, next) {
     const result = next(url, context)
     if (url === `${bundle}?transport-smoke`) {
-      return { ...result, source: `${typeof result.source === 'string' ? result.source : Buffer.from(result.source).toString('utf8')}\nexport { loadNodeRtcFactory, loadWeriftFactory, RtcDataChannelTransport };\nexport const weriftLoaded = () => cachedWerift !== undefined;\n` }
+      return {
+        ...result,
+        source: `${typeof result.source === 'string' ? result.source : Buffer.from(result.source).toString('utf8')}\nexport { loadNodeRtcFactory as __smokeLoadNodeRtcFactory, loadWeriftFactory as __smokeLoadWeriftFactory, RtcDataChannelTransport as __smokeRtcDataChannelTransport };\nexport const weriftLoaded = () => cachedWerift !== undefined;\n`,
+      }
     }
     return result
   },
@@ -34,19 +37,19 @@ try {
   assert.equal(nativeAttempts, 0, 'package import must not initialize native RTC')
   const runtime = await import(`${bundle}?transport-smoke`)
   assert.equal(runtime.weriftLoaded(), false, 'werift must remain lazy until first RTC use')
-  const factories = await Promise.all([runtime.loadNodeRtcFactory(), runtime.loadNodeRtcFactory()])
+  const factories = await Promise.all([runtime.__smokeLoadNodeRtcFactory(), runtime.__smokeLoadNodeRtcFactory()])
   assert.ok(nativeAttempts > 0, 'exercise real native-unavailable fallback selection')
   for (const factory of factories) assert.ok(factory, 'first/concurrent fallback initialization must succeed')
   assert.equal(runtime.weriftLoaded(), true)
-  assert.equal(await runtime.loadWeriftFactory(), await runtime.loadWeriftFactory(), 'reuse cached factory')
+  assert.equal(await runtime.__smokeLoadWeriftFactory(), await runtime.__smokeLoadWeriftFactory(), 'reuse cached factory')
 
   const received = []
   const echoed = []
-  const a = new runtime.RtcDataChannelTransport({
+  const a = new runtime.__smokeRtcDataChannelTransport({
     role: 'initiator', factory: factories[0], iceServers: [],
     onSignal: signal => b.handleSignal(signal), negotiateTimeoutMs: 8_000,
   })
-  const b = new runtime.RtcDataChannelTransport({
+  const b = new runtime.__smokeRtcDataChannelTransport({
     role: 'responder', factory: factories[1], iceServers: [],
     onSignal: signal => a.handleSignal(signal), negotiateTimeoutMs: 8_000,
   })

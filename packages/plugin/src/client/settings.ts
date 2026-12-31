@@ -1,6 +1,6 @@
 import { createHostPairingPanel } from './pairing.js'
 import { createServerNotice } from './server-notice.js'
-import { DEFAULT_REMOTE_SERVER_URL } from '../config.js'
+import { DEFAULT_REMOTE_SERVER_URL } from '../default-server.js'
 import QRCode from 'qrcode'
 import type { LocalizedMessage, Translate } from '../client-locale.js'
 import type { OAuthProviderInfo } from '../server-api.js'

@@ -215,6 +215,13 @@ export const rpcMethods = [
   'mesh.input.send',
   'mesh.input.apps',
   'mesh.input.orbAvatar',
+  'mesh.drop.batchOpen',
+  'mesh.drop.fileOpen',
+  'mesh.drop.chunk',
+  'mesh.drop.fileCommit',
+  'mesh.drop.batchCommit',
+  'mesh.drop.abort',
+  'mesh.drop.notifyReceived',
 ] as const
 
 export const remoteEvents = [

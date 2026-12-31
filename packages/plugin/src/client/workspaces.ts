@@ -1,6 +1,6 @@
 import { createHostPairingPanel } from './pairing.js'
 import { createServerNotice } from './server-notice.js'
-import { DEFAULT_REMOTE_SERVER_URL } from '../config.js'
+import { DEFAULT_REMOTE_SERVER_URL } from '../default-server.js'
 import { renderBodyPortal } from './portal.js'
 import QRCode from 'qrcode'
 import type { Translate } from '../client-locale.js'

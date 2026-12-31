@@ -121,7 +121,7 @@ function setupMocks(options: { rtcOutcome: 'fallback' | 'lan' }) {
               const req = decodeMessage(message)
               for (const chunk of outgoing.encode(encodeMessage(createRpcResponse(req.id, { capabilities: ['harness.remote.v1'] })))) {
                 const enc = hostNoise.encrypt(chunk)
-                queueMicrotask(() => dcOnMessage?.({ data: enc.buffer.slice(enc.byteOffset, enc.byteOffset + enc.byteLength) }))
+                queueMicrotask(() => dcOnMessage?.({ data: Uint8Array.from(enc).buffer }))
               }
             },
             close() {

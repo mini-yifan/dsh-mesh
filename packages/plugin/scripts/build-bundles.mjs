@@ -74,6 +74,7 @@ for (const [moduleId, outfile] of [
     minifySyntax: true,
     define: {
       DSH_REMOTE_CLIENT_MODULE_ID: JSON.stringify(moduleId),
+      DSH_REMOTE_DEFAULT_SERVER_VALUE: JSON.stringify(process.env.DSH_REMOTE_DEFAULT_SERVER?.trim() ?? ''),
     },
     outfile: join(root, 'dist', outfile),
   })

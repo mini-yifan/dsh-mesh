@@ -65,8 +65,9 @@ try {
     const destination = join(staging, label)
     mkdirSync(destination)
     const pack = JSON.parse(run(npm, ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], directory))[0]
-    const generation = join(destination, 'generation')
-    mkdirSync(generation)
+    const generationDir = join(destination, 'generation')
+    mkdirSync(generationDir)
+    const generation = realpathSync(generationDir)
     writeFileSync(join(generation, 'package.json'), '{"private":true,"type":"module"}\n')
     run(npm, ['install', '--ignore-scripts', '--omit=dev', '--omit=optional', '--legacy-peer-deps', '--no-audit', '--no-fund',
       join(destination, pack.filename)], generation)
