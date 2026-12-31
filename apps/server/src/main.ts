@@ -7,6 +7,8 @@ import {
   parseForceTerminateGrace,
   parseMaxAuthenticatedConnections,
   parseMaxFramesPerSec,
+  parseRelayMaxBytesPerSecGlobal,
+  parseRelayMaxBytesPerSecPerLink,
 } from './server.js'
 import { parseLogLevel } from './logger.js'
 import { parseIceConfig } from './ice.js'
@@ -21,7 +23,10 @@ const helloTimeoutMs = parseHelloTimeout(process.env.DSH_SERVER_HELLO_TIMEOUT_MS
 const forceTerminateGraceMs = parseForceTerminateGrace(process.env.DSH_SERVER_FORCE_TERMINATE_GRACE_MS)
 const maxFramesPerSec = parseMaxFramesPerSec(process.env.DSH_SERVER_MAX_FRAMES_PER_SEC)
 const maxAuthenticatedConnections = parseMaxAuthenticatedConnections(process.env.DSH_SERVER_MAX_CONNECTIONS)
+const relayMaxBytesPerSecPerLink = parseRelayMaxBytesPerSecPerLink(process.env.DSH_SERVER_RELAY_MAX_BPS_PER_LINK)
+const relayMaxBytesPerSecGlobal = parseRelayMaxBytesPerSecGlobal(process.env.DSH_SERVER_RELAY_MAX_BPS_GLOBAL)
 const logLevel = parseLogLevel(process.env.DSH_SERVER_LOG_LEVEL)
+const ice = parseIceConfig(process.env)
 
 const mode = parseMode(process.env.DSH_MESH_MODE)
 const accountEnv = readAccountEnv()
@@ -50,14 +55,16 @@ const app = createRemoteServer({
   forceTerminateGraceMs,
   maxFramesPerSec,
   maxAuthenticatedConnections,
+  relayMaxBytesPerSecPerLink,
+  relayMaxBytesPerSecGlobal,
   logLevel,
-  ice: parseIceConfig(process.env),
+  ice,
   ...(accountEnv === undefined
     ? {}
     : { accounts: { env: { ...accountEnv, dataFile: resolve(accountEnv.dataFile) } } }),
 })
 app.server.listen(port, process.env.DSH_SERVER_HOST ?? '127.0.0.1', () => {
-  console.info(`Remote Server listening on port ${port} (mode=${mode})`)
+  console.info(`Remote Server listening on port ${port} (mode=${mode}, stun=${ice.stunUrls.length}, turn=${ice.turnUrls.length}, relayBpsPerLink=${relayMaxBytesPerSecPerLink}, relayBpsGlobal=${relayMaxBytesPerSecGlobal})`)
 })
 app.server.on('error', () => { console.error('Remote Server could not listen. Check address and port.'); process.exitCode = 1; app.gateway.close() })
 let stopping = false

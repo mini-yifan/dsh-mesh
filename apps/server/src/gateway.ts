@@ -22,12 +22,16 @@ import {
   normalizeGatewayOptions,
   normalizeMaxAuthenticatedConnections,
   normalizeMaxFramesPerSec,
+  normalizeRelayMaxBytesPerSecGlobal,
+  normalizeRelayMaxBytesPerSecPerLink,
   type GatewayTimingOptions,
 } from './config.js'
 
 export interface GatewayOptions extends GatewayTimingOptions {
   maxFramesPerSec?: number
   maxAuthenticatedConnections?: number
+  relayMaxBytesPerSecPerLink?: number
+  relayMaxBytesPerSecGlobal?: number
   logLevel?: LogLevel
   logger?: Logger
   /** Advertise `transport.turn` (and accept TURN credential requests). */
@@ -63,7 +67,39 @@ type Peer = {
   lastPong: number
   nonce?: string
   evictedTombstoneUntil?: number
+  relayResumeTimer?: ReturnType<typeof setTimeout>
+  relayPausedUntil?: number
+  lastThrottleLogAt?: number
 }
+
+/**
+ * Lossless byte-rate token bucket used for Relay TCP backpressure.
+ * Debt is bounded to at most 2s of throughput so bursts cannot stall a socket
+ * long enough to starve heartbeats.
+ */
+class RelayTokenBucket {
+  readonly rateBps: number
+  readonly burstBytes: number
+  private tokens: number
+  private lastRefillMs: number
+
+  constructor(rateBps: number, now = Date.now()) {
+    this.rateBps = rateBps
+    this.burstBytes = Math.min(Math.max(Math.ceil(rateBps * 0.25), 16 * 1024), MAX_RELAY_FRAME_BYTES)
+    this.tokens = this.burstBytes
+    this.lastRefillMs = now
+  }
+
+  consume(bytes: number, now = Date.now()): number {
+    const elapsedMs = Math.max(0, now - this.lastRefillMs)
+    this.lastRefillMs = now
+    this.tokens = Math.min(this.burstBytes, this.tokens + (elapsedMs * this.rateBps) / 1000)
+    this.tokens = Math.max(this.tokens - bytes, -this.rateBps * 2)
+    if (this.tokens >= 0) return 0
+    return Math.ceil((-this.tokens * 1000) / this.rateBps)
+  }
+}
+
 type Link = {
   id: string
   /** Connection-level keys, not device IDs: one Client device may own several control connections. */
@@ -76,6 +112,7 @@ type Link = {
   counters: Map<string, number>
   preferredTransports: TransportName[]
   iceCandidates: number
+  relayBucket?: RelayTokenBucket
 }
 type DroppedLink = { host: string; client: string; expiresAt: number; droppedFrames: number }
 
@@ -106,6 +143,9 @@ const PENDING_SWEEP_MS = 5_000
 /** Mirrors docs/protocol.md: Clients use max(server, local) and default to 12 s. */
 /** Global cap on concurrent logical links; each one holds two authenticated devices. */
 const MAX_LINKS = 4096
+const MAX_RELAY_PAUSE_MS = 2_000
+const RECEIVER_BACKPRESSURE_THRESHOLD_BYTES = Math.floor(MAX_RELAY_FRAME_BYTES / 2)
+const RECEIVER_BACKPRESSURE_PAUSE_MS = 150
 const WEBRTC_FALLBACK_TIMEOUT_MS = 12_000
 const SUPPORTED_TRANSPORTS = ['transport.lan', 'transport.p2p', 'transport.turn', 'transport.relay'] as const
 const TRANSPORT_NAMES = ['lan', 'p2p', 'turn', 'relay'] as const
@@ -201,6 +241,9 @@ export class Gateway {
   readonly forceTerminateGraceMs: number
   readonly maxFramesPerSec: number
   readonly maxAuthenticatedConnections: number
+  readonly relayMaxBytesPerSecPerLink: number
+  readonly relayMaxBytesPerSecGlobal: number
+  private globalRelayBucket?: RelayTokenBucket
   private readonly maxLinks: number
   readonly logger: Logger
 
@@ -215,6 +258,11 @@ export class Gateway {
     this.forceTerminateGraceMs = timing.forceTerminateGraceMs
     this.maxFramesPerSec = normalizeMaxFramesPerSec(options.maxFramesPerSec)
     this.maxAuthenticatedConnections = normalizeMaxAuthenticatedConnections(options.maxAuthenticatedConnections)
+    this.relayMaxBytesPerSecPerLink = normalizeRelayMaxBytesPerSecPerLink(options.relayMaxBytesPerSecPerLink)
+    this.relayMaxBytesPerSecGlobal = normalizeRelayMaxBytesPerSecGlobal(options.relayMaxBytesPerSecGlobal)
+    if (this.relayMaxBytesPerSecGlobal > 0) {
+      this.globalRelayBucket = new RelayTokenBucket(this.relayMaxBytesPerSecGlobal)
+    }
     this.maxLinks = Math.max(MAX_LINKS, this.maxAuthenticatedConnections * 2)
     this.logger = options.logger ?? new Logger('gateway', options.logLevel ?? 'info')
     this.turnEnabled = options.turnEnabled === true
@@ -455,9 +503,47 @@ export class Gateway {
     for (const key of [...(this.byDevice.get(deviceId) ?? [])]) this.disconnectPeer(key, code)
   }
 
+  private clearRelayPause(peer: Peer): void {
+    if (peer.relayResumeTimer !== undefined) {
+      clearTimeout(peer.relayResumeTimer)
+      peer.relayResumeTimer = undefined
+    }
+    peer.relayPausedUntil = undefined
+  }
+
+  private pausePeerForRelay(peer: Peer, delayMs: number, linkId: string): void {
+    if (delayMs <= 0 || peer.ws.readyState !== WebSocket.OPEN) return
+    const maxPauseMs = Math.max(50, Math.min(MAX_RELAY_PAUSE_MS, Math.floor(this.heartbeatDisconnectMs / 4)))
+    const boundedMs = Math.min(Math.ceil(delayMs), maxPauseMs)
+    const now = Date.now()
+    const resumeAt = now + boundedMs
+    if (peer.relayResumeTimer !== undefined && (peer.relayPausedUntil ?? 0) >= resumeAt) return
+    if (peer.relayResumeTimer !== undefined) clearTimeout(peer.relayResumeTimer)
+    peer.ws.pause()
+    peer.relayPausedUntil = resumeAt
+    peer.relayResumeTimer = setTimeout(() => {
+      peer.relayResumeTimer = undefined
+      peer.relayPausedUntil = undefined
+      if (peer.ws.readyState === WebSocket.OPEN) peer.ws.resume()
+    }, boundedMs)
+    peer.relayResumeTimer.unref()
+    if (!peer.lastThrottleLogAt || now - peer.lastThrottleLogAt >= 30_000) {
+      peer.lastThrottleLogAt = now
+      this.logger.info('ws_relay_throttled', {
+        peerId: safeText(peer.id),
+        role: peer.role,
+        connectionId: safeText(linkId),
+        pauseMs: boundedMs,
+      })
+    }
+  }
+
   private disconnectPeer(key: string, code: string): void {
     const peer = this.peers.get(key)
-    if (peer !== undefined) this.removePeer(peer)
+    if (peer !== undefined) {
+      this.clearRelayPause(peer)
+      this.removePeer(peer)
+    }
     for (const link of this.links.values()) if (link.host === key || link.client === key) this.drop(link, code)
     if (!peer) return
     this.logger.info('ws_peer_disconnected', { peerId: peer.id, role: peer.role, connectionKey: key, code })
@@ -591,6 +677,7 @@ export class Gateway {
       state = 'closed'
       clearDeadline()
       clearGrace()
+      if (peer) this.clearRelayPause(peer)
       // A socket that never authenticated must give its half-open slot back.
       settle()
       releaseAuthenticated()
@@ -694,7 +781,7 @@ export class Gateway {
         if (++frames > this.maxFramesPerSec || (bytes += frameBytes) > 16 * MAX_RELAY_FRAME_BYTES) {
           throw new ApiError('RATE_LIMITED')
         }
-        this.handle(peer, frame)
+        this.handle(peer, frame, frameBytes)
       } catch (error) {
         const code = error instanceof ApiError ? error.code : 'INVALID_MESSAGE'
         this.logger.warn('ws_message_error', {
@@ -724,7 +811,7 @@ export class Gateway {
       }
     })
   }
-  private handle(peer: Peer, frame: ControlFrame): void {
+  private handle(peer: Peer, frame: ControlFrame, frameBytes = 0): void {
     const p = frame.payload as Record<string, unknown>
     if (frame.type === 'ping') { this.send(peer, createControlFrame('pong', { nonce: p.nonce })); return }
     if (frame.type === 'pong') {
@@ -790,6 +877,9 @@ export class Gateway {
         counters: new Map(),
         preferredTransports,
         iceCandidates: 0,
+        ...(this.relayMaxBytesPerSecPerLink > 0
+          ? { relayBucket: new RelayTokenBucket(this.relayMaxBytesPerSecPerLink) }
+          : {}),
       }
       this.links.set(link.id, link)
       this.send(host, createControlFrame('connect.incoming', {
@@ -836,6 +926,15 @@ export class Gateway {
       const counter = (frame.payload as RelayPayload).counter
       if (link.stage !== 'ready' || counter <= (link.counters.get(peer.key) ?? -1)) throw new ApiError('INVALID_MESSAGE')
       link.counters.set(peer.key, counter)
+      this.send(other, frame)
+      const now = Date.now()
+      const effectiveBytes = frameBytes > 0 ? frameBytes : Buffer.byteLength(JSON.stringify(frame))
+      const linkDelay = link.relayBucket ? link.relayBucket.consume(effectiveBytes, now) : 0
+      const globalDelay = this.globalRelayBucket ? this.globalRelayBucket.consume(effectiveBytes, now) : 0
+      const bufferDelay = other.ws.bufferedAmount > RECEIVER_BACKPRESSURE_THRESHOLD_BYTES ? RECEIVER_BACKPRESSURE_PAUSE_MS : 0
+      const delayMs = Math.max(linkDelay, globalDelay, bufferDelay)
+      if (delayMs > 0) this.pausePeerForRelay(peer, delayMs, link.id)
+      return
     } else throw new ApiError('INVALID_MESSAGE')
     this.send(other, frame)
   }
@@ -884,6 +983,12 @@ export class Gateway {
       : transport
     if (!link.preferredTransports.includes(selected)) throw new ApiError('CAPABILITY_NOT_SUPPORTED')
     if (selected === 'relay' && !modernHost(other.version)) return
+    this.logger.info('ws_transport_selected', {
+      connectionId: safeText(link.id),
+      transport: selected,
+      hostDeviceId: safeText(link.hostDeviceId),
+      clientDeviceId: safeText(link.clientDeviceId),
+    })
     this.send(other, selected === transport
       ? createControlFrame('transport.selected', { ...payload })
       : createControlFrame('transport.selected', { ...payload, transport: selected }))
@@ -893,6 +998,7 @@ export class Gateway {
     this.closed = true
     clearInterval(this.heartbeat)
     clearInterval(this.sweep)
+    for (const peer of this.peers.values()) this.clearRelayPause(peer)
     this.logger.info('ws_gateway_closing', { clientCount: this.wss.clients.size })
     for (const ws of this.wss.clients) {
       // Give resumable clients an explicit, unambiguous shutdown signal. A

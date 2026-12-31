@@ -22,6 +22,7 @@ import {
   HEARTBEAT_INTERVAL_MS_RANGE,
   MAX_AUTHENTICATED_CONNECTIONS_RANGE,
   MAX_FRAMES_PER_SEC_RANGE,
+  RELAY_MAX_BPS_RANGE,
   normalizeForceTerminateGraceMs,
   normalizeGatewayOptions,
   normalizeHeartbeatDisconnectMs,
@@ -29,6 +30,8 @@ import {
   normalizeHelloTimeoutMs,
   normalizeMaxAuthenticatedConnections,
   normalizeMaxFramesPerSec,
+  normalizeRelayMaxBytesPerSecGlobal,
+  normalizeRelayMaxBytesPerSecPerLink,
 } from './config.js'
 
 export interface Config {
@@ -45,6 +48,8 @@ export interface Config {
   forceTerminateGraceMs?: number
   maxFramesPerSec?: number
   maxAuthenticatedConnections?: number
+  relayMaxBytesPerSecPerLink?: number
+  relayMaxBytesPerSecGlobal?: number
   logLevel?: LogLevel
   ice?: IceConfig
   /**
@@ -91,6 +96,14 @@ export function parseMaxAuthenticatedConnections(val: string | undefined): numbe
   return normalizeMaxAuthenticatedConnections(val)
 }
 
+export function parseRelayMaxBytesPerSecPerLink(val: string | undefined): number {
+  return normalizeRelayMaxBytesPerSecPerLink(val)
+}
+
+export function parseRelayMaxBytesPerSecGlobal(val: string | undefined): number {
+  return normalizeRelayMaxBytesPerSecGlobal(val)
+}
+
 export {
   normalizeGatewayOptions,
   normalizeHelloTimeoutMs,
@@ -99,12 +112,15 @@ export {
   normalizeForceTerminateGraceMs,
   normalizeMaxAuthenticatedConnections,
   normalizeMaxFramesPerSec,
+  normalizeRelayMaxBytesPerSecPerLink,
+  normalizeRelayMaxBytesPerSecGlobal,
   HELLO_TIMEOUT_MS_RANGE,
   HEARTBEAT_INTERVAL_MS_RANGE,
   HEARTBEAT_DISCONNECT_MS_MAX,
   FORCE_TERMINATE_GRACE_MS_RANGE,
   MAX_AUTHENTICATED_CONNECTIONS_RANGE,
   MAX_FRAMES_PER_SEC_RANGE,
+  RELAY_MAX_BPS_RANGE,
 }
 export type { GatewayTimingOptions, NormalizedGatewayOptions } from './config.js'
 
@@ -403,6 +419,8 @@ export function createRemoteServer(config: Config) {
     ...timing,
     maxFramesPerSec: normalizeMaxFramesPerSec(config.maxFramesPerSec),
     maxAuthenticatedConnections: normalizeMaxAuthenticatedConnections(config.maxAuthenticatedConnections),
+    relayMaxBytesPerSecPerLink: normalizeRelayMaxBytesPerSecPerLink(config.relayMaxBytesPerSecPerLink),
+    relayMaxBytesPerSecGlobal: normalizeRelayMaxBytesPerSecGlobal(config.relayMaxBytesPerSecGlobal),
     logLevel: config.logLevel,
     logger: logger.child('gateway'),
     turnEnabled: ice.turnUrls.length > 0,

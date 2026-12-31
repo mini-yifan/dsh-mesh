@@ -23,6 +23,7 @@ export const HEARTBEAT_INTERVAL_MS_RANGE = { min: 5000, max: 120_000, fallback: 
 export const FORCE_TERMINATE_GRACE_MS_RANGE = { min: 100, max: 10_000, fallback: 1000 } as const
 export const MAX_FRAMES_PER_SEC_RANGE = { min: 64, max: 65_536, fallback: 512 } as const
 export const MAX_AUTHENTICATED_CONNECTIONS_RANGE = { min: 1, max: 65_536, fallback: 4096 } as const
+export const RELAY_MAX_BPS_RANGE = { min: 16_384, max: 1_073_741_824, fallback: 0 } as const
 /** A heartbeat disconnect threshold below two intervals drops healthy peers. */
 export const HEARTBEAT_DISCONNECT_MS_MIN_FACTOR = 2
 export const HEARTBEAT_DISCONNECT_MS_MAX = 600_000
@@ -109,6 +110,39 @@ export function normalizeMaxFramesPerSec(value: unknown): number {
 
 export function normalizeMaxAuthenticatedConnections(value: unknown): number {
   return normalizeMs(value, MAX_AUTHENTICATED_CONNECTIONS_RANGE, 'DSH_SERVER_MAX_CONNECTIONS')
+}
+
+/**
+ * Normalize an optional relay byte-rate cap (bytes/sec). `0` or empty disables
+ * the cap so existing callers keep unlimited behavior unless configured.
+ */
+function normalizeOptionalByteRate(value: unknown, label: string): number {
+  if (value === undefined || value === null) return RELAY_MAX_BPS_RANGE.fallback
+  let candidate = Number.NaN
+  try {
+    if (typeof value === 'number') candidate = value
+    else if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed === '') return RELAY_MAX_BPS_RANGE.fallback
+      candidate = Number(trimmed)
+    }
+  } catch {
+    candidate = Number.NaN
+  }
+  if (candidate === 0) return 0
+  if (!Number.isFinite(candidate) || !Number.isInteger(candidate) || candidate < RELAY_MAX_BPS_RANGE.min || candidate > RELAY_MAX_BPS_RANGE.max) {
+    console.warn(`[config] Invalid ${label}. Must be 0 or an integer between ${RELAY_MAX_BPS_RANGE.min} and ${RELAY_MAX_BPS_RANGE.max}. Falling back to ${RELAY_MAX_BPS_RANGE.fallback}.`)
+    return RELAY_MAX_BPS_RANGE.fallback
+  }
+  return candidate
+}
+
+export function normalizeRelayMaxBytesPerSecPerLink(value: unknown): number {
+  return normalizeOptionalByteRate(value, 'DSH_SERVER_RELAY_MAX_BPS_PER_LINK')
+}
+
+export function normalizeRelayMaxBytesPerSecGlobal(value: unknown): number {
+  return normalizeOptionalByteRate(value, 'DSH_SERVER_RELAY_MAX_BPS_GLOBAL')
 }
 
 /**
