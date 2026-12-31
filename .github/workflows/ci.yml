@@ -79,11 +79,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        # ds-harness-remote's tsc emits dist/*.d.ts (not committed); build it before
-        # dependents so mesh/tui-plugin cannot read missing declarations on clean runners.
+        # packages/plugin's tsc emits dist/*.d.ts (not committed); build it and its
+        # workspace deps first using a path filter (root package shares the same name),
+        # then build the remaining workspace packages without duplicating work.
         run: |
-          pnpm --filter ds-harness-remote... -r build
-          pnpm --filter './packages/**' -r build
+          pnpm --filter '{./packages/plugin}...' -r build
+          pnpm --filter './packages/**' --filter '!{./packages/plugin}...' -r build
 
       - name: Verify committed Plugin bundles
         run: git diff --exit-code -- packages/plugin/dist/index.js packages/plugin/dist/client.github.js
@@ -137,11 +138,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        # ds-harness-remote's tsc emits dist/*.d.ts (not committed); build it before
-        # dependents so mesh/tui-plugin cannot read missing declarations on clean runners.
+        # packages/plugin's tsc emits dist/*.d.ts (not committed); build it and its
+        # workspace deps first using a path filter (root package shares the same name),
+        # then build the remaining workspace packages without duplicating work.
         run: |
-          pnpm --filter ds-harness-remote... -r build
-          pnpm --filter './packages/**' -r build
+          pnpm --filter '{./packages/plugin}...' -r build
+          pnpm --filter './packages/**' --filter '!{./packages/plugin}...' -r build
 
       - name: Pack npm packages
         run: |
@@ -266,11 +268,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        # ds-harness-remote's tsc emits dist/*.d.ts (not committed); build it before
-        # dependents so mesh/tui-plugin cannot read missing declarations on clean runners.
+        # packages/plugin's tsc emits dist/*.d.ts (not committed); build it and its
+        # workspace deps first using a path filter (root package shares the same name),
+        # then build the remaining workspace packages without duplicating work.
         run: |
-          pnpm --filter ds-harness-remote... -r build
-          pnpm --filter './packages/**' -r build
+          pnpm --filter '{./packages/plugin}...' -r build
+          pnpm --filter './packages/**' --filter '!{./packages/plugin}...' -r build
 
       - name: Check out Intelligent UI renderer source
         uses: actions/checkout@v6
