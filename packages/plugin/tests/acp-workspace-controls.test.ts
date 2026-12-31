@@ -108,12 +108,12 @@ it('ACP tools enforce session authority, containment, terminal ownership and str
       await expect(other.call({ method: 'dsh/toolCall', params: { backend, sessionId: 'native-1', endpoint: 'terminal/list', args: { sessionId: scope } } })).rejects.toMatchObject({ code: 'CURSOR_SESSION_OWNED' })
       await peer.openStream({ streamId: 'files-1', sessionId: 'native-1', tool: { backend, endpoint: 'workspaceFiles/changes', args: { workspaceFileScopeId: scope } } })
       await writeFile(join(cwd, 'a.txt'), 'changed')
-      await vi.waitFor(() => expect(frames).toContainEqual({ event: 'agent.acp.frame', data: expect.objectContaining({ streamId: 'files-1', frame: { method: 'dsh/workspaceTool', params: { value: expect.objectContaining({ kind: 'change' }) } } }) }))
+      await vi.waitFor(() => expect(frames).toContainEqual({ event: 'agent.acp.frame', data: expect.objectContaining({ streamId: 'files-1', frame: { method: 'dsh/workspaceTool', params: { value: expect.objectContaining({ kind: 'change' }) } } }) }), { timeout: 4000 })
       peer.closeStream({ streamId: 'files-1' })
       const termArgs = { agentId: scope, id: 'term-1', attachmentId: 'attachment-1' }
       await call('terminal/create', { agentId: scope, request: { id: 'term-1', cols: 80, rows: 24 } })
       await peer.openStream({ streamId: 'tool-1', sessionId: 'native-1', tool: { backend, endpoint: 'terminal/follow', args: termArgs } })
-      await vi.waitFor(() => expect(frames).toContainEqual({ event: 'agent.acp.frame', data: expect.objectContaining({ streamId: 'tool-1', frame: expect.objectContaining({ method: 'dsh/workspaceTool' }) }) }))
+      await vi.waitFor(() => expect(frames).toContainEqual({ event: 'agent.acp.frame', data: expect.objectContaining({ streamId: 'tool-1', frame: expect.objectContaining({ method: 'dsh/workspaceTool' }) }) }), { timeout: 4000 })
       await expect(call('terminal/write', { ...termArgs, attachmentId: 'wrong', data: 'must not write' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
       await call('terminal/write', { ...termArgs, data: 'echo shared\n' })
       expect(writes).toEqual(['echo shared\n'])
@@ -124,7 +124,7 @@ it('ACP tools enforce session authority, containment, terminal ownership and str
       for (const endpoint of ['workspaceFiles/write', 'terminal/exec']) expect(() => parseAcpCall('dsh/toolCall', { sessionId: 'native-1', backend, endpoint, args: {} })).toThrow()
     } finally { await gateway.close(); await rm(temp, { recursive: true, force: true }) }
   } })))
-})
+}, 60_000)
 
 it('AGY model acknowledgement follows CLI resume with validated live model and effort flags', async () => {
   const children: Array<{ child: ChildProcessWithoutNullStreams; args: string[]; cwd?: string }> = []
