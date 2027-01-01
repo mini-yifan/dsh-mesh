@@ -1,23 +1,30 @@
-# DSH Remote 文档
+# DSH Remote / dsh-mesh 文档
+
+> 本仓库是 `liguobao/ds-harness-remote` 的 fork（当前主分支为 `mini-yifan/dsh-mesh`）。它同时包含上游 Remote 远程工作区组件，以及面向 DSH Orb **Personal Agent Swarm（个人 AI 蜂群）** 的 `@dsh-mesh/plugin`、超级记忆与备份/快传引擎和双模式互联服务器。蜂群架构与协议权威说明见 **[Personal Agent Swarm 架构与协议深入说明](personal-agent-swarm.zh.md)**（[English](personal-agent-swarm.md)）与[根 README](../README.md)。
 
 ## 当前仓库边界
 
-本仓库只实现以下内容：
+本仓库在上游 Remote 组件之外，蜂群相关部分实现：
+
+- `@dsh-mesh/mesh`（`packages/mesh`）与 `@dsh-mesh/plugin`（`packages/mesh-plugin`）：配对与多设备树、跨端超级记忆、密文信箱、记忆驱动备份与高速传输、Orb Drop、跨端直连文件/命令与远程输入路由
+- 扩展后的 Host 内部桥（`packages/plugin` 中 `RemoteFsBridge` / `BackupHostBridge` / Drop 与输入桥）与共享协议/传输包
+- 互联 Server（`apps/server`）：在最小自部署 Server 基础上支持 `DSH_MESH_MODE=personal | account` 双模式（`account` 为多账号邮箱验证码 + 门户 + 设备授权轮询）以及 `/api/v1/memory/mailbox/*` 密文信箱
+
+上游 Remote 部分实现：
 
 - DeepSeek Harness Plugin（常驻 Host + 本地 Remote 工作区入口，无用户可见的 Client 模式）
-- Android Client（账号授权 + Adaptive transport + Typert Remote 数据面 + 可选 Codex Remote）
-- VS Code Client（账号授权 + Host 信任固定 + rc.2 ApiProxy / v0.1.2 Typert Remote 会话/Prompt）
+- Android Client（`apps/android`，上游 React Native/Expo 客户端——**注意它不是 DSH Orb 手机 App**，后者在独立仓库 `mini-yifan/dsh-orb-android`）
+- VS Code Client（账号授权 + Host 信任固定 + Typert Remote 会话/Prompt）
 - Browser Chrome/Edge MV3 入口（独立设备凭据、在线 Host 列表、打开 Remote Web）
 - `protocol`、`crypto`、`webrtc`、`client-core` 等共享包
-- 已冻结的 Mock Host 互操作工具
+- Mock Host 互操作工具
 
-本仓库另提供 [最小自部署 Server](../apps/server/README.zh.md)：单账号环境变量鉴权、设备注册与凭据、Control/Relay，以及登录和设备状态页。
-
-完整多账号 Server、Remote Web 会话 UI 和 Admin 仍在独立 Server 项目实现；这里的最小版本复用相同协议子集，保持独立进程，不扩展为完整站点。
+服务端部署环境变量与 compose 以 [deploy/server.env.example](../deploy/server.env.example) 与下方[账号模式（托管部署）](server-accounts.md) 为准；`apps/server/README.zh.md` 保留的上游单账号最小 Server 说明仅供基础参考。
 
 ## 权威文档
 
-- [Server 设计说明](server.md)：定义外部 Server 的职责、API、安全边界、数据模型和部署要求；完整站点设计；最小自部署子集见上述运行文档。
+- [Personal Agent Swarm 架构与协议深入说明](personal-agent-swarm.zh.md)（[English](personal-agent-swarm.md)）：`@dsh-mesh/plugin` 与蜂群服务端的数据模型、同步/信箱/备份协议、工具契约、配置默认值与安全边界。
+- [Server 设计说明](server.md)：定义外部 Server 的职责、API、安全边界、数据模型和部署要求。
 - [账号模式（托管部署）](server-accounts.md)：`DSH_MESH_MODE=account` 的多租户设计——邮箱验证码登录、设备授权轮询、账号隔离、数据模型与运维要点；个人模式不受影响。
 - [Host Plugin 接入指南](plugin-integration.md)：定义账号登录、Host 授权注册、设备凭证轮换、WebSocket 和本地状态隔离要求。
 - [Remote Protocol v1](protocol.md)：定义 Host、Server、Client 的线协议，是本仓库 Plugin、Client 和共享协议包的实现依据。
@@ -44,7 +51,7 @@
 
 ## 阅读路径
 
-- **项目介绍与快速开始**：默认入口为[中文 README](../README.md)，英文版见[English README](../README.en.md)。
+- **项目介绍与快速开始**：默认入口为[中文 README](../README.md)，英文版见[English README](../README.en.md)，日文版见[日本語 README](../README.ja.md)；蜂群主题先看 [Personal Agent Swarm 架构说明](personal-agent-swarm.zh.md)。
 - **在终端中使用 Remote**：当前版本只提供独立 CLI（`ds-harness-remote login|status|logout`）与浏览器/Desktop Host；dsh-TUI 集成计划在后续版本单独提供。
 - **安装或使用其他 Plugin 入口**：先读[根 README](../README.md)，再读[插件包说明](../packages/plugin/README.md)。
 - **了解 Codex Remote 的实现边界**：先读[Codex Remote 技术说明](codex-remote.md)，需要实现级字段时再查[协议](protocol.md)。
